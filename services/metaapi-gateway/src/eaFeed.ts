@@ -635,6 +635,7 @@ export function buildEaFeed(input: {
   const initialBalance =
     parseInitialBalance(snapshot.accountSize.initialBalance) ?? finiteNumber(input.account.startBalance);
   const options = guardRuleOptions(snapshot, stage);
+  const broker = isBrokerProfile(snapshot);
   const selected = new Set<EaRuleKey>(preferences.ruleKeys ?? defaultGuardRuleKeys(options));
   const engineInput = buildEaEngineInput(binding, input.account, live);
 
@@ -643,7 +644,9 @@ export function buildEaFeed(input: {
   const eaOptions: EaOption[] = [];
   const currency = snapshot.accountSize.currency || 'USD';
   for (const option of options) {
-    const rule = buildRule(option, { binding, evaluation, live, engineInput, initialBalance, stage });
+    const built = buildRule(option, { binding, evaluation, live, engineInput, initialBalance, stage });
+    // Corretora: a linha do painel usa o mesmo nome da aba Configurações ("Limite de perda diária").
+    const rule = broker && option.live ? { ...built, label: option.label } : built;
     eaOptions.push({
       key: option.key,
       label: option.label,
@@ -664,7 +667,7 @@ export function buildEaFeed(input: {
     currency: snapshot.accountSize.currency || 'USD',
     overallStatus: evaluation.overallStatus,
     stage,
-    broker: isBrokerProfile(snapshot),
+    broker,
     warningPct: preferences.warningPct,
     criticalPct: preferences.criticalPct,
     pollSeconds: EA_POLL_SECONDS,

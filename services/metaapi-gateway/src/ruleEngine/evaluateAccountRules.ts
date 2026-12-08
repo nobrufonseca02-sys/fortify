@@ -7,6 +7,7 @@ import { inferStage } from './guardRules';
 import { evaluateMinTradingDays } from './minTradingDaysCalculations';
 import {
   finiteNumber,
+  isExplicitRuleValue,
   normalizeRuleText,
   notMonitorableRule,
   parseInitialBalance,
@@ -403,9 +404,12 @@ export function evaluateBoundAccountRules(
   // real (perda diária/drawdown/meta) está OK. Quando o cálculo É confiável e
   // aponta warning/critical/breached, isso sim é sinal real e entra tanto no
   // status quanto no alerta.
-  const riskRules = [daily, drawdown, target];
+  // Sem meta explícita (conta de corretora, funded sem meta), "não monitorável"
+  // na meta não é sinal: ela fica fora do status geral e dos alertas.
+  const targetApplies = snapshot.criticalRules.phases.some((phase) => isExplicitRuleValue(phase.profitTarget));
+  const riskRules = targetApplies ? [daily, drawdown, target] : [daily, drawdown];
   const overallStatus = worstStatus(riskRules);
-  const automaticRules = [...riskRules, consistency, minTradingDays];
+  const automaticRules = [daily, drawdown, target, consistency, minTradingDays];
   const informativeRules = [consistency, minTradingDays].filter(
     (evaluation) => evaluation.status !== 'not_monitorable' && evaluation.status !== 'partial',
   );
