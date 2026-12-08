@@ -7,7 +7,7 @@
 
 import type { AccountLevelPropFirmRuleProgram } from '@/data/prop-firms/accountLevelRules';
 import type { RuleAccountSize } from '@/data/propFirmRules';
-import { getOperationalRulePrograms, initialBalanceValue } from '@/lib/ruleBinding';
+import { getOperationalRulePrograms, startBalanceForAccountSize } from '@/lib/ruleBinding';
 
 export interface DetectedAccountSize {
   program: AccountLevelPropFirmRuleProgram;
@@ -39,7 +39,7 @@ export function detectAccountSizeFromBalance(
 
   const candidates = program.accountLevelRules
     .filter((size) => size.platforms.some((platform) => /mt5/i.test(platform)))
-    .map((size) => ({ size, amount: Number(initialBalanceValue(size.initialBalance)) }))
+    .map((size) => ({ size, amount: startBalanceForAccountSize(size.initialBalance) }))
     .filter((entry): entry is { size: RuleAccountSize; amount: number } => Number.isFinite(entry.amount) && entry.amount > 0);
   if (candidates.length === 0) return null;
 

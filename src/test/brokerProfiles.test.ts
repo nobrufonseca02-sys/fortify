@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { buildRuleSnapshot, getOperationalRulePrograms, startBalanceForAccountSize } from '@/lib/ruleBinding';
+import {
+  buildAccountRuleBindingInsert,
+  buildRuleSnapshot,
+  getOperationalRulePrograms,
+  prepareRuleBinding,
+  startBalanceForAccountSize,
+} from '@/lib/ruleBinding';
+import { buildEaFeed, evaluateForEa, serializeEaFeed } from '../../services/metaapi-gateway/src/eaFeed';
+import { verifyBindingSnapshot } from '../../services/metaapi-gateway/src/ruleEngine/snapshotIntegrity';
 import { guardBindingDraft } from '@/lib/guardAccount';
 import {
   defaultGuardRuleKeys,
@@ -67,6 +75,45 @@ describe('perfis de corretora (varejo)', () => {
     expect(guardBindingDraft(program, size).ruleVersionId).toBe(size.versions[0].id);
     expect(guardBindingDraft(program, size, fsc.id).ruleVersionId).toBe(fsc.id);
     expect(buildRuleSnapshot(guardBindingDraft(program, size, fsc.id)).version.label).toBe(fsc.label);
+  });
+
+  it('o feed do EA (aba Configurações) sai com limites em dinheiro, sem fase e só com as opções da corretora', async () => {
+    const program = brokerProgram('infinox');
+    const moderado = program.accountLevelRules.find((size) => size.label === 'Moderado')!;
+    const draft = guardBindingDraft(program, moderado);
+    const prepared = await prepareRuleBinding(draft);
+    const row = buildAccountRuleBindingInsert({ userId: 'u1', tradingAccountId: 'a1', draft }, prepared) as any;
+    expect(verifyBindingSnapshot(row)).toEqual({ ok: true });
+
+    // Conta real de US$ 2.000: o EA gravou o saldo como base na primeira conexão.
+    const account = { startBalance: 2000, highestEquity: null, phase: null };
+    const live = {
+      balance: 2000,
+      equity: 1990,
+      now: new Date('2026-12-08T15:00:00Z'),
+      days: [{ date: '2026-12-08', pnl: -10, eodBalance: 2000, traded: true }],
+    };
+    const evaluation = evaluateForEa(row, account, live);
+    const feed = buildEaFeed({
+      binding: row,
+      evaluation,
+      live,
+      account,
+      preferences: { ruleKeys: null, stage: null, warningPct: 70, criticalPct: 85 },
+    });
+
+    expect(feed.options.map((option) => option.key)).toEqual(['daily_loss', 'max_drawdown', 'news', 'overnight', 'leverage', 'breach_rules']);
+    const daily = feed.rules.find((rule) => rule.key === 'daily_loss')!;
+    const total = feed.rules.find((rule) => rule.key === 'max_drawdown')!;
+    expect(daily.kind).toBe('floor');
+    expect(daily.limit).toBe(60);
+    expect(total.kind).toBe('floor');
+    expect(total.limit).toBe(200);
+
+    const header = serializeEaFeed(feed).split('\n')[1].split('|');
+    expect(header[0]).toBe('OK');
+    expect(header[1]).toBe('Infinox');
+    expect(header[9]).toBe(''); // sem "Avaliação" nem "Funded" no painel
   });
 
   it('o dia do limite diário segue o servidor da corretora', () => {

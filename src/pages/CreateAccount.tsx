@@ -24,7 +24,7 @@ import { RuleBindingSelector } from '@/components/rules/RuleBindingSelector';
 import {
   accountCurrencyValue,
   emptyRuleBindingDraft,
-  initialBalanceValue,
+  startBalanceForAccountSize,
   isRuleBindingDraftComplete,
   resolveRuleBinding,
   type ResolvedRuleBinding,
@@ -262,9 +262,13 @@ const CreateAccount = () => {
   const [accountName, setAccountName] = useState(() => initialResolvedBinding
     ? `${initialResolvedBinding.program.firm} ${initialResolvedBinding.accountSize.label}`
     : '');
-  const [startBalance, setStartBalance] = useState(() => initialResolvedBinding
-    ? initialBalanceValue(initialResolvedBinding.accountSize.initialBalance)
-    : '100000');
+  // Nível de proteção de corretora não tem valor: o campo fica vazio (o trader digita
+  // o saldo, ou o EA grava o saldo real na primeira conexão).
+  const [startBalance, setStartBalance] = useState(() => {
+    if (!initialResolvedBinding) return '100000';
+    const fromSize = startBalanceForAccountSize(initialResolvedBinding.accountSize.initialBalance);
+    return fromSize > 0 ? String(fromSize) : '';
+  });
   const [currency, setCurrency] = useState(() => initialResolvedBinding
     ? accountCurrencyValue(
         initialResolvedBinding.accountSize.initialBalance,
