@@ -8,7 +8,7 @@ import type { PropFirmRuleProgram, RuleAccountSize } from '@/data/propFirmRules'
 import { accountRules } from '@/lib/propFirmSummary';
 import { supportsMt5Monitoring } from '@/lib/monitoringCapability';
 import {
-  initialBalanceValue,
+  startBalanceForAccountSize,
   isRuleBindingDraftComplete,
   saveAccountRuleBinding,
   type RuleBindingDraft,
@@ -21,12 +21,18 @@ export function guardAccountSizes(program: PropFirmRuleProgram): RuleAccountSize
   return accountRules(program).filter((account) => supportsMt5Monitoring(program, account));
 }
 
-export function guardBindingDraft(program: PropFirmRuleProgram, account: RuleAccountSize): RuleBindingDraft {
+export function guardBindingDraft(
+  program: PropFirmRuleProgram,
+  account: RuleAccountSize,
+  versionId?: string | null,
+): RuleBindingDraft {
   const platform =
     [...account.platforms, ...program.platforms].map((item) => item.trim()).find((item) => item.toUpperCase() === 'MT5') ??
     account.platforms[0] ??
     '';
-  const ruleVersionId = account.versions.find((version) => !version.effectiveTo)?.id ?? account.versions[0]?.id ?? '';
+  // Corretora com mais de um contrato (ex.: Infinox Global e Infinox Limited): o trader escolhe.
+  const chosen = versionId ? account.versions.find((version) => version.id === versionId) : null;
+  const ruleVersionId = chosen?.id ?? account.versions.find((version) => !version.effectiveTo)?.id ?? account.versions[0]?.id ?? '';
   return {
     propFirmSlug: program.firmSlug ?? '',
     programSlug: program.programSlug ?? '',
@@ -103,12 +109,13 @@ export async function createGuardAccount(input: {
   nickname: string;
   acknowledged: boolean;
   accountLimit: number;
+  ruleVersionId?: string | null;
 }): Promise<{ tradingAccountId: string }> {
-  if (!input.acknowledged) throw new Error('Confirme que leu as regras oficiais desta mesa.');
+  if (!input.acknowledged) throw new Error('Confirme que leu as regras oficiais desta conta.');
   if ((await fetchUsedAccountSlots(input.userId)) >= input.accountLimit) {
     throw new Error(planFullMessage(input.accountLimit));
   }
-  const draft = guardBindingDraft(input.program, input.account);
+  const draft = guardBindingDraft(input.program, input.account, input.ruleVersionId);
   if (!isRuleBindingDraftComplete(draft)) {
     throw new Error('Este modelo ainda não tem as regras completas para o Fortify Guard.');
   }
@@ -126,7 +133,7 @@ export async function createGuardAccount(input: {
       prop_firm: input.program.firm,
       program: input.program.programName,
       base_currency: input.account.currency || 'USD',
-      start_balance: initialBalanceValue(input.account.initialBalance) || 0,
+      start_balance: startBalanceForAccountSize(input.account.initialBalance),
       status: 'active',
       ea_status: 'pending',
     })

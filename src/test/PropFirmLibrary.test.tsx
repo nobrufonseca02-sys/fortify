@@ -34,7 +34,8 @@ describe('PropFirmLibrary', () => {
 
     expect(screen.getByRole('heading', { name: 'Biblioteca de Mesas Proprietárias' })).toBeInTheDocument();
     expect(screen.getByTestId('firm-step')).toBeInTheDocument();
-    expect(screen.getAllByTestId(/^firm-(?!step$)/)).toHaveLength(14);
+    // 14 mesas + 2 corretoras (Infinox e "Outra corretora MT5").
+    expect(screen.getAllByTestId(/^firm-(?!step$)/)).toHaveLength(16);
     expect(screen.queryByTestId('program-step')).not.toBeInTheDocument();
     expect(screen.queryByTestId('account-step')).not.toBeInTheDocument();
     expect(screen.queryByTestId('account-rules')).not.toBeInTheDocument();

@@ -72,14 +72,21 @@ describe('prop firm rules dataset', () => {
 
     expect([...slugsByFirm.values()].every((slugs) => slugs.size === 1)).toBe(true);
     expect(new Set([...slugsByFirm.values()].map((slugs) => [...slugs][0])).size).toBe(slugsByFirm.size);
-    expect(new Set(propFirmFilterOptions.firms)).toEqual(new Set(propFirmRulePrograms.map((program) => program.firm)));
+    // Mesas em "firms" (o site conta "N mesas"), corretoras em "brokers".
+    expect(new Set(propFirmFilterOptions.firms)).toEqual(
+      new Set(propFirmRulePrograms.filter((program) => program.programType !== 'Corretora').map((program) => program.firm)),
+    );
+    expect(new Set(propFirmFilterOptions.brokers)).toEqual(
+      new Set(propFirmRulePrograms.filter((program) => program.programType === 'Corretora').map((program) => program.firm)),
+    );
   });
 
   it('publishes every Sprint 3 firm with unique ids and official evidence', () => {
     expect(new Set(sprint3Programs.map((program) => program.firm))).toEqual(new Set(sprint3Firms));
     // 4 programas da E8 saíram de venda (conferência de 12/11/2026).
     expect(sprint3Programs).toHaveLength(22);
-    expect(propFirmRulePrograms).toHaveLength(48);
+    // 48 programas de mesa + 2 perfis de corretora (Infinox e "Outra corretora MT5").
+    expect(propFirmRulePrograms).toHaveLength(50);
     expect(new Set(propFirmRulePrograms.map((program) => program.id)).size).toBe(propFirmRulePrograms.length);
 
     for (const program of sprint3Programs) {
@@ -128,7 +135,9 @@ describe('prop firm rules dataset', () => {
     expect(search('FXIFY').length).toBe(8);
     expect(search('E8 Zero')).toHaveLength(2);
     expect(search('Alpha Three').map((program) => program.id)).toEqual(['alpha-capital-three-2026']);
-    expect(new Set(propFirmFilterOptions.firms)).toEqual(new Set(propFirmRulePrograms.map((program) => program.firm)));
+    expect(new Set([...propFirmFilterOptions.firms, ...propFirmFilterOptions.brokers])).toEqual(
+      new Set(propFirmRulePrograms.map((program) => program.firm)),
+    );
     expect(propFirmFilterOptions.programTypes).toContain('3-Step');
     expect(sprint2Programs.some((program) => program.criticalRules.length === 0)).toBe(false);
   });
@@ -139,8 +148,9 @@ describe('prop firm rules dataset', () => {
     );
     const accountRules = activePrograms.flatMap((program) => program.accountLevelRules);
 
-    expect(activePrograms).toHaveLength(48);
-    expect(accountRules).toHaveLength(239);
+    expect(activePrograms).toHaveLength(50);
+    // 239 tamanhos de mesa + 3 níveis de proteção em cada corretora.
+    expect(accountRules).toHaveLength(245);
     expect(new Set(accountRules.map((account) => account.id)).size).toBe(accountRules.length);
 
     for (const program of activePrograms) {

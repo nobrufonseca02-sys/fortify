@@ -831,7 +831,7 @@ export default function AccountRules() {
                 />
               </div>
             </label>
-            <SelectFilter label="Mesa" value={firm} options={propFirmFilterOptions.firms} onChange={setFirm} />
+            <SelectFilter label="Mesa" value={firm} options={[...propFirmFilterOptions.firms, ...propFirmFilterOptions.brokers]} onChange={setFirm} />
             <SelectFilter label="Tipo" value={programType} options={propFirmFilterOptions.programTypes} onChange={setProgramType} />
             <SelectFilter label="Mercado" value={market} options={propFirmFilterOptions.markets} onChange={setMarket} />
           </div>

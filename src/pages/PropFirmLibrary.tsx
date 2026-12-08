@@ -434,7 +434,8 @@ export default function PropFirmLibrary() {
   const [transitionDirection, setTransitionDirection] = useState<TransitionDirection>(1);
 
   const firms = useMemo(
-    () => propFirmFilterOptions.firms
+    // Mesas e corretoras: conta de corretora (Infinox, outra MT5) também usa o Fortify Guard.
+    () => [...propFirmFilterOptions.firms, ...propFirmFilterOptions.brokers]
       .map((name) => ({ name, programs: firmPrograms(name) }))
       .filter(({ name }) => name.toLocaleLowerCase('pt-BR').includes(query.trim().toLocaleLowerCase('pt-BR'))),
     [query],

@@ -116,6 +116,16 @@ export function initialBalanceValue(value: string) {
     : '100000';
 }
 
+/**
+ * Saldo inicial gravado na conta ao criá-la. Rótulo sem valor (nível de proteção
+ * de corretora, "Confirmar no checkout") vira 0: o gateway grava o saldo real
+ * na primeira conexão do EA, em vez de assumir US$100K.
+ */
+export function startBalanceForAccountSize(initialBalance: string) {
+  if (!/\d/.test(initialBalance ?? '')) return 0;
+  return Number(initialBalanceValue(initialBalance)) || 0;
+}
+
 export function getOperationalRulePrograms(platformConstraint?: string) {
   return propFirmRulePrograms.filter((program): program is AccountLevelPropFirmRuleProgram => {
     if (program.evidenceStatus === 'official_source_unavailable') return false;

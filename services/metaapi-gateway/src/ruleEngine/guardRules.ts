@@ -52,8 +52,15 @@ function parsePercent(value: string) {
 
 /** Programa vendido já como conta financiada (instant / funded) começa em funded. */
 export function inferStage(snapshot: Pick<RuleBindingSnapshot, 'program'>): AccountStage {
+  // Conta de corretora já é dinheiro real: não tem fase de avaliação nem meta.
+  if (isBrokerProfile(snapshot)) return 'funded';
   const text = normalizeRuleText(`${snapshot.program.name} ${snapshot.program.type}`);
   return /instant|funded|financiad/.test(text) ? 'funded' : 'evaluation';
+}
+
+/** Conta de corretora (varejo): os limites de perda são pessoais, não da mesa. */
+export function isBrokerProfile(snapshot: Pick<RuleBindingSnapshot, 'program'>): boolean {
+  return normalizeRuleText(snapshot.program?.type) === 'corretora';
 }
 
 // ---- Consistência por fase ----
@@ -326,12 +333,15 @@ export function guardRuleOptions(snapshot: RuleBindingSnapshot, stage: AccountSt
   const conditions = rules.breachConditions ?? [];
   const options: GuardRuleOption[] = [];
   const push = (option: GuardRuleOption) => options.push(option);
+  // Corretora: quem fecha a conta é o stop-out, não estes limites. O Fortify só avisa.
+  const broker = isBrokerProfile(snapshot);
+  const breaks = broker ? 'Seu limite: o Fortify avisa' : 'Zera a conta';
 
   if (isExplicitRuleValue(rules.dailyLoss) && !hasNoRule(rules.dailyLoss)) {
-    push({ key: 'daily_loss', label: 'Perda diária', group: 'account', consequence: 'Zera a conta', officialText: rules.dailyLoss, live: true });
+    push({ key: 'daily_loss', label: broker ? 'Limite de perda diária' : 'Perda diária', group: 'account', consequence: breaks, officialText: rules.dailyLoss, live: true });
   }
   if (isExplicitRuleValue(rules.maxLoss)) {
-    push({ key: 'max_drawdown', label: 'Drawdown máximo', group: 'account', consequence: 'Zera a conta', officialText: rules.maxLoss, live: true });
+    push({ key: 'max_drawdown', label: broker ? 'Limite de perda total' : 'Drawdown máximo', group: 'account', consequence: breaks, officialText: rules.maxLoss, live: true });
   }
   const idle = inactivityDays(rules.minTradingDays);
   if (idle !== null) {
@@ -424,7 +434,7 @@ export function guardRuleOptions(snapshot: RuleBindingSnapshot, stage: AccountSt
   // O catálogo às vezes guarda divisão e prazo no mesmo texto: aparece uma vez só.
   note('payout_split', firstPayout === split ? 'Saque' : 'Divisão do lucro', 'Saque', split);
   if (firstPayout !== split) note('first_payout', 'Primeiro saque', 'Saque', firstPayout);
-  note('breach_rules', 'Regras de risco da mesa', 'Lembrete', conditions.map(text).filter(Boolean).join(' · '));
+  note('breach_rules', broker ? 'Margem e stop-out da corretora' : 'Regras de risco da mesa', 'Lembrete', conditions.map(text).filter(Boolean).join(' · '));
   return options;
 }
 

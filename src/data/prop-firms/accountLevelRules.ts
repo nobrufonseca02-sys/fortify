@@ -114,6 +114,17 @@ const firmOperationalRules: Record<
     copyTradingRule: 'Conta de uso pessoal; compartilhamento, espelhamento de terceiros e coordenação abusiva são proibidos.',
     kycRule: 'Cadastro, KYC e compliance obrigatórios conforme Regulamento NPFuture.',
   },
+  Infinox: {
+    eaRule:
+      'INFINOX Global (Client Agreement 27102026V2): robô ou operação automatizada só com autorização por escrito da Infinox. Infinox Limited FSC (v10-10032025): sem proibição geral de robô.',
+    copyTradingRule: 'Cópia de operações pelos serviços oficiais da Infinox (Trade Copying, PAMM), conforme os termos de cada um.',
+    kycRule: 'KYC da corretora exigido para abrir a conta e sacar.',
+  },
+  'Outra corretora MT5': {
+    eaRule: 'Confira no contrato da sua corretora se robôs são permitidos.',
+    copyTradingRule: 'Confira no contrato da sua corretora.',
+    kycRule: 'KYC conforme a sua corretora.',
+  },
 };
 
 const topstepPrices: Record<string, string> = {
@@ -180,7 +191,7 @@ function phaseCount(program: PropFirmRuleProgram) {
 }
 
 function buildPhases(program: PropFirmRuleProgram, target: string): RulePhase[] {
-  if (program.programType === 'Instant' || program.programType === 'Funded/PA') {
+  if (program.programType === 'Instant' || program.programType === 'Funded/PA' || program.programType === 'Corretora') {
     return [{ id: 'operacao', label: 'Operação', profitTarget: explicit(target, notApplicable) }];
   }
 
@@ -337,6 +348,36 @@ function versionsFor(program: PropFirmRuleProgram): RuleVersion[] {
   return [current];
 }
 
+function brokerVersions(program: PropFirmRuleProgram): RuleVersion[] {
+  if (program.firm === 'Infinox') {
+    return [
+      {
+        label: 'INFINOX Global Limited · Client Agreement 27102026V2',
+        effectiveFrom: '2026-10-27',
+        condition: 'Contas abertas com a INFINOX Global Limited (Anguilla).',
+        notes: [
+          'Risk Disclosure 15102026V1: chamada de margem em 50% e stop-out em 20%.',
+          'Robô ou operação automatizada só com autorização por escrito da Infinox.',
+        ],
+      },
+      {
+        label: 'Infinox Limited (FSC) · Client Agreement v10-10032025',
+        effectiveFrom: '2025-03-10',
+        condition: 'Contas abertas com a Infinox Limited, regulada pela FSC de Maurício.',
+        notes: ['Mesmas regras de margem do contrato Global; sem proibição geral de robô.'],
+      },
+    ];
+  }
+  return [
+    {
+      label: 'Limites pessoais do Fortify',
+      effectiveFrom: '2026-12-07',
+      condition: 'Qualquer conta real MT5 de corretora que não esteja na lista.',
+      notes: ['Margem, stop-out e práticas proibidas seguem o contrato da sua corretora.'],
+    },
+  ];
+}
+
 function normalizeVersions(program: PropFirmRuleProgram, versions: RuleVersion[]): RuleAccountSize['versions'] {
   return versions.map((version, index) => ({
     ...version,
@@ -356,6 +397,25 @@ function accountOverride(program: PropFirmRuleProgram, label: string): AccountOv
     subsequentPayoutTiming: payoutTiming(program),
     versions: versionsFor(program),
   };
+
+  // Conta de corretora: sem saque, preço ou plano de mesa. As versões são os contratos da corretora.
+  if (program.programType === 'Corretora') {
+    return {
+      ...common,
+      price: 'Sem taxa: é a sua conta na corretora',
+      currency: 'USD',
+      maxTradingDays: notApplicable,
+      overnightRule: program.weekendRule,
+      bestDayRule: notApplicable,
+      payoutSplit: notApplicable,
+      firstPayoutTiming: notApplicable,
+      subsequentPayoutTiming: notApplicable,
+      minimumWithdrawal: notApplicable,
+      scalingPlan: notApplicable,
+      resetRefundRule: notApplicable,
+      versions: brokerVersions(program),
+    };
+  }
 
   if (program.id === 'topstep-trading-combine-2026') {
     return {

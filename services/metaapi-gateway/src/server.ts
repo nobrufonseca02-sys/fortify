@@ -6285,8 +6285,15 @@ async function resolveEaAccount(
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle() as any);
+  // Conta de corretora nasce sem saldo inicial (o nível de proteção não tem valor):
+  // o primeiro saldo que o terminal informa vira a base dos limites em %.
+  const missingStart = (row: JsonRecord | null | undefined) => !(Number(row?.start_balance) > 0) && terminal.balance > 0;
   if (linked) {
-    if (linked.ea_status === 'linked' && linked.ea_tracking_started_at) return { kind: 'account', account: linked };
+    if (linked.ea_status === 'linked' && linked.ea_tracking_started_at) {
+      if (!missingStart(linked)) return { kind: 'account', account: linked };
+      await (supabase.from('trading_accounts' as any).update({ start_balance: terminal.balance }).eq('id', linked.id) as any);
+      return { kind: 'account', account: { ...linked, start_balance: terminal.balance } };
+    }
     // Conta com este login ainda não ligada (o trader informou o login no site):
     // passa a ocupar vaga agora, então confere o plano.
     const check = await eaLinkFitsPlan(userId, linked.id);
@@ -6298,6 +6305,7 @@ async function resolveEaAccount(
       ea_tracking_started_at: linked.ea_tracking_started_at ?? now,
     };
     if (terminal.server) patch.mt5_server = terminal.server;
+    if (missingStart(linked)) patch.start_balance = terminal.balance;
     await (supabase.from('trading_accounts' as any).update(patch).eq('id', linked.id) as any);
     fastify.log.info({ event: 'ea_account_linked', tradingAccountId: maskForLog(linked.id), by: 'login' });
     return { kind: 'account', account: { ...linked, ...patch } };
@@ -6325,13 +6333,14 @@ async function resolveEaAccount(
   }
 
   const now = new Date().toISOString();
-  const patch = {
+  const patch: JsonRecord = {
     mt5_login: login,
     mt5_server: terminal.server || null,
     ea_status: 'linked',
     ea_linked_at: now,
     ea_tracking_started_at: now,
   };
+  if (missingStart(pending.find((row) => row.id === pick.id))) patch.start_balance = terminal.balance;
   // Só liga se ainda estiver aguardando (dois terminais ao mesmo tempo não pegam a mesma conta).
   const { data: claimed } = await (supabase
     .from('trading_accounts' as any)
@@ -6516,14 +6525,14 @@ fastify.post('/ea/feed', async (request, reply) => {
     if (resolution.kind === 'none') {
       return fail(
         'no_account',
-        `A conta MT5 ${login} ainda não está no Fortify. Na Biblioteca de Mesas, escolha a mesa e o modelo dela: o EA conecta sozinho.`,
+        `A conta MT5 ${login} ainda não está no Fortify. Na Biblioteca de Mesas, escolha a mesa ou a corretora da conta (ou "Outra corretora MT5"): o EA conecta sozinho.`,
       );
     }
     const account = resolution.account;
 
     const binding = await canonicalEvaluationStore.loadActiveBinding(account.id, tokenRow.user_id);
     if (!binding || binding.binding_status !== 'active') {
-      return fail('no_binding', 'Escolha a mesa e o modelo desta conta na Biblioteca de Mesas para o EA mostrar as regras.');
+      return fail('no_binding', 'Escolha a mesa ou a corretora desta conta na Biblioteca de Mesas para o EA mostrar as regras.');
     }
     const integrity = verifyBindingSnapshot(binding);
     if (!integrity.ok) {

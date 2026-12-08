@@ -42,6 +42,9 @@ export function GuardAccountSheet({
   const sizes = useMemo(() => guardAccountSizes(program), [program]);
   const [accountId, setAccountId] = useState<string>('');
   const [stage, setStage] = useState<AccountStage>('evaluation');
+  const [versionId, setVersionId] = useState<string>('');
+  // Conta de corretora: sem fase, e o "tamanho" é o nível de proteção pessoal.
+  const broker = program.programType === 'Corretora';
   const [nickname, setNickname] = useState('');
   const [nicknameEdited, setNicknameEdited] = useState(false);
   const [acknowledged, setAcknowledged] = useState(false);
@@ -54,6 +57,7 @@ export function GuardAccountSheet({
     const start = initialAccount && sizes.some((size) => size.id === initialAccount.id) ? initialAccount : sizes[0];
     setAccountId(start?.id ?? '');
     setStage(inferStage({ program: { name: program.programName, type: program.programType } as any }));
+    setVersionId(start?.versions.find((version) => !version.effectiveTo)?.id ?? start?.versions[0]?.id ?? '');
     setNickname(start ? `${program.firm} ${formatAccountLabel(start.label)}` : program.firm);
     setNicknameEdited(false);
     setAcknowledged(false);
@@ -77,12 +81,13 @@ export function GuardAccountSheet({
   const planFull = !planLoading && usedSlots !== null && usedSlots >= accountLimit;
 
   const account = sizes.find((size) => size.id === accountId) ?? null;
+  const versions = broker && account && account.versions.length > 1 ? account.versions : [];
 
   const submit = async () => {
     if (!user?.id || !account) return;
     setSaving(true);
     try {
-      await createGuardAccount({ userId: user.id, program, account, stage, nickname, acknowledged, accountLimit });
+      await createGuardAccount({ userId: user.id, program, account, stage, nickname, acknowledged, accountLimit, ruleVersionId: versionId });
       toast({ title: 'Conta criada', description: 'Abra o MT5 com o Fortify Guard.' });
       onOpenChange(false);
       navigate('/fortify-guard');
@@ -106,8 +111,8 @@ export function GuardAccountSheet({
 
         <div className="mt-6 space-y-5">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Tamanho da conta</p>
-            <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label="Tamanho da conta">
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{broker ? 'Nível de proteção' : 'Tamanho da conta'}</p>
+            <div className="mt-2 flex flex-wrap gap-2" role="radiogroup" aria-label={broker ? 'Nível de proteção' : 'Tamanho da conta'}>
               {sizes.map((size) => (
                 <button
                   key={size.id}
@@ -116,6 +121,9 @@ export function GuardAccountSheet({
                   aria-checked={accountId === size.id}
                   onClick={() => {
                     setAccountId(size.id);
+                    if (!size.versions.some((version) => version.id === versionId)) {
+                      setVersionId(size.versions.find((version) => !version.effectiveTo)?.id ?? size.versions[0]?.id ?? '');
+                    }
                     // Outro tamanho, outras regras: precisa ler e concordar de novo.
                     setRulesRead(false);
                     setAcknowledged(false);
@@ -132,6 +140,40 @@ export function GuardAccountSheet({
             </div>
           </div>
 
+          {broker && account && (
+            <p className="text-xs leading-relaxed text-muted-foreground">
+              {account.dailyLoss.replace(/\s*\(.*\)\s*$/, '')} · {account.maxLoss.replace(/\s*\(.*\)\s*$/, '')}. São limites seus: o Fortify avisa antes, a corretora não fecha a conta por eles.
+            </p>
+          )}
+
+          {versions.length > 0 && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Contrato da conta</p>
+              <div className="mt-2 grid gap-2" role="radiogroup" aria-label="Contrato da conta">
+                {versions.map((version) => (
+                  <button
+                    key={version.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={versionId === version.id}
+                    onClick={() => {
+                      setVersionId(version.id);
+                      setRulesRead(false);
+                      setAcknowledged(false);
+                    }}
+                    className={`rounded-lg border px-3 py-2 text-left text-xs ${
+                      versionId === version.id ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    <span className="block font-semibold">{version.label}</span>
+                    {version.condition && <span className="mt-0.5 block">{version.condition}</span>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {!broker && (
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Fase</p>
             <div className="mt-2 inline-flex rounded-lg border border-border p-1" role="radiogroup" aria-label="Fase da conta">
@@ -155,6 +197,7 @@ export function GuardAccountSheet({
               ))}
             </div>
           </div>
+          )}
 
           <div>
             <label htmlFor="guard-account-name" className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">

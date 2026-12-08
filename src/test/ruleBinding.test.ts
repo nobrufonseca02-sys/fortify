@@ -51,7 +51,8 @@ describe('versioned account rule binding', () => {
   it('publishes only operational firms and excludes unavailable catalogs', () => {
     const firms = new Set(getOperationalRulePrograms().map((program) => program.firm));
 
-    expect(firms.size).toBe(14);
+    // 14 mesas + 2 corretoras.
+    expect(firms.size).toBe(16);
   });
 
   it('resolves the complete selection by stable identifiers', () => {

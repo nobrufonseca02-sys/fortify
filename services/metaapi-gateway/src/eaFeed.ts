@@ -32,6 +32,7 @@ import {
   guardRuleOptions,
   inactivityDays,
   inferStage,
+  isBrokerProfile,
   isGuardRuleKey,
   lotLimitFor,
   openRiskPercent,
@@ -135,6 +136,8 @@ export interface EaFeed {
   currency: string;
   overallStatus: RuleEvaluationStatus;
   stage: AccountStage;
+  /** Conta de corretora: o painel não mostra fase (nem "Avaliação" nem "Funded"). */
+  broker?: boolean;
   warningPct: number;
   criticalPct: number;
   pollSeconds: number;
@@ -661,6 +664,7 @@ export function buildEaFeed(input: {
     currency: snapshot.accountSize.currency || 'USD',
     overallStatus: evaluation.overallStatus,
     stage,
+    broker: isBrokerProfile(snapshot),
     warningPct: preferences.warningPct,
     criticalPct: preferences.criticalPct,
     pollSeconds: EA_POLL_SECONDS,
@@ -700,7 +704,7 @@ export function serializeEaFeed(feed: EaFeed): string {
       String(feed.pollSeconds),
       num(feed.warningPct),
       num(feed.criticalPct),
-      feed.stage,
+      feed.broker ? '' : feed.stage,
     ].join('|'),
   ];
   // EA 1.72+: calendário da mesa. Versões antigas ignoram esta linha e seguem em UTC.

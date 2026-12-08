@@ -45,6 +45,9 @@ const FIRM_BOUNDARIES: Record<string, DayBoundary> = {
   'alpha-capital-group': server(),
   'e8-markets': server(),
   'hantec-trader': server(),
+  // Corretoras: o limite diário é pessoal e segue o dia do servidor da conta.
+  infinox: server(),
+  'corretora-mt5': server(),
   // "5 PM EST": a mesa não diz se acompanha o horário de verão de Nova York.
   fxify: zone('America/New_York', 17 * 60, false, 'Virada do dia às 17h de Nova York: confirme no horário de verão.'),
   // "between 11:30 PM CET and 11:59 PM CET": é uma janela, não um horário exato.

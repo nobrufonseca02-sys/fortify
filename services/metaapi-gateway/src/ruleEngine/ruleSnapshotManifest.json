@@ -1257,6 +1257,15 @@
       "sha256:d5d6797ddcf4b6e9843107c671cbb315a2fb299175bf0d8010fe1ecc8eedc32d",
       "sha256:f45705eff6bd8e3eaa7f542076c143413a0ce175bc7b1e21387eeac7cd05c939"
     ],
+    "corretora-mt5:corretora-mt5-limites-pessoais:corretora-mt5-limites-pessoais-arrojado:mt5:corretora-mt5-limites-pessoais-rules-limites-pessoais-do-fortify": [
+      "sha256:4cc59b454ef872e49a3b0e08a871bd3c29a2a62d5369748919833cf8bdceff86"
+    ],
+    "corretora-mt5:corretora-mt5-limites-pessoais:corretora-mt5-limites-pessoais-conservador:mt5:corretora-mt5-limites-pessoais-rules-limites-pessoais-do-fortify": [
+      "sha256:1f900b9cc54a2a61ef0948c9076eb791c112630f207302a5f5f8c92d7b385378"
+    ],
+    "corretora-mt5:corretora-mt5-limites-pessoais:corretora-mt5-limites-pessoais-moderado:mt5:corretora-mt5-limites-pessoais-rules-limites-pessoais-do-fortify": [
+      "sha256:af5a9a713e97f258f3fc49ea4a1a3ed2dbada52f734bc6e682ce756a6dd67681"
+    ],
     "e8-markets:e8-one-crypto-2026:e8-one-crypto-2026-5k-a-500k-parametros-podem-ser-customizados-no-checkout:ctrader:e8-one-crypto-2026-rules-regras-vigentes-na-revisao-sprint-4": [
       "sha256:c686e56c51ee1f468704f1879534829fe7d50c5f33fb7cbe8315692c3afb0671"
     ],
@@ -2746,6 +2755,24 @@
     "hantec-trader:hantec-instant-funding-2026:hantec-instant-funding-2026-5k:mt5:hantec-instant-funding-2026-rules-calculo-diario-vigente": [
       "sha256:bd74c41918e8703e84e8028609ce18501b7130e3fca0e6c70e35cc0a39039576",
       "sha256:fc23e4b946e2c185bcba0138d2276d82b811d4f8192f2c606a3835ee9b994e22"
+    ],
+    "infinox:infinox-conta-corretora-mt5:infinox-conta-corretora-mt5-arrojado:mt5:infinox-conta-corretora-mt5-rules-infinox-global-limited-client-agreement-27102026v2": [
+      "sha256:0b3ee6541ad2742a67ff4d6b9edcd75b2dcbaebf2d4ed965ce89b32cedfff149"
+    ],
+    "infinox:infinox-conta-corretora-mt5:infinox-conta-corretora-mt5-arrojado:mt5:infinox-conta-corretora-mt5-rules-infinox-limited-fsc-client-agreement-v10-10032025": [
+      "sha256:f236267b002a8a2a029b9f4015333ce5b04a5d1aff23e4f0954c0bbd29be3738"
+    ],
+    "infinox:infinox-conta-corretora-mt5:infinox-conta-corretora-mt5-conservador:mt5:infinox-conta-corretora-mt5-rules-infinox-global-limited-client-agreement-27102026v2": [
+      "sha256:a66c86fc68d01037bf64365b3c29d9940ef598104d25425b587e841492b63c5b"
+    ],
+    "infinox:infinox-conta-corretora-mt5:infinox-conta-corretora-mt5-conservador:mt5:infinox-conta-corretora-mt5-rules-infinox-limited-fsc-client-agreement-v10-10032025": [
+      "sha256:30951fc343e87f5768f8d99490b08200f2eec5c9effa69b6cb891041d70f8a31"
+    ],
+    "infinox:infinox-conta-corretora-mt5:infinox-conta-corretora-mt5-moderado:mt5:infinox-conta-corretora-mt5-rules-infinox-global-limited-client-agreement-27102026v2": [
+      "sha256:60e2477915604144263b46e2bc651ab4a7f2ed4789c8cf2cc07f1619b7d5e6f3"
+    ],
+    "infinox:infinox-conta-corretora-mt5:infinox-conta-corretora-mt5-moderado:mt5:infinox-conta-corretora-mt5-rules-infinox-limited-fsc-client-agreement-v10-10032025": [
+      "sha256:3c7ba33cada7aebe62ac660e0f9f0a83cae4269bf845b03eb3968d4dc55c6a70"
     ],
     "np-future:npfuture-flash-blackarrow:npfuture-flash-blackarrow-100k:blackarrow:npfuture-flash-blackarrow-rules-regras-vigentes-na-revisao-sprint-4": [
       "sha256:304e6a0ab04e53a262d44ac87ebc83d4b87f58f86ab7792b70856a54cf77ed9c",
