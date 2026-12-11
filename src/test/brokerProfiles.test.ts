@@ -120,4 +120,19 @@ describe('perfis de corretora (varejo)', () => {
     expect(dayBoundaryForFirm('infinox').mode).toBe('server');
     expect(dayBoundaryForFirm('corretora-mt5').mode).toBe('server');
   });
+  it('RoboForex: 4 modelos MT5, stop-out manda consultar a tabela da corretora e avisa do Brasil', () => {
+    const programs = getOperationalRulePrograms('MT5').filter((item) => item.firmSlug === 'roboforex');
+    expect(programs.map((item) => item.programName)).toEqual(['Conta Pro', 'Conta ProCent', 'Conta Prime', 'Conta ECN']);
+    for (const program of programs) {
+      expect(program.programType).toBe('Corretora');
+      expect(program.accountLevelRules.map((size) => size.label)).toEqual(['Conservador', 'Moderado', 'Arrojado']);
+      const text = JSON.stringify(program);
+      expect(text).toMatch(/consulte a tabela de tipos de conta/i);
+      expect(text).toMatch(/não atende clientes do Brasil/i);
+      expect(text).not.toMatch(/stop-out (de|em) \d+%/i);
+      const snapshot = buildRuleSnapshot(guardBindingDraft(program, program.accountLevelRules[1]));
+      expect(isBrokerProfile(snapshot)).toBe(true);
+      expect(dayBoundaryForFirm('roboforex')).toBeTruthy();
+    }
+  });
 });

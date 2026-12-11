@@ -2894,6 +2894,42 @@
       "sha256:59853dc000dc0d5eff38d4aede17859027045d6ec4a0e2024756cfb475161a1d",
       "sha256:805428d111608fad6fed5028a979ec1858ba91383b484ad6239d8019c9a85ff7"
     ],
+    "roboforex:roboforex-ecn-mt5:roboforex-ecn-mt5-arrojado:mt5:roboforex-ecn-mt5-rules-roboforex-ltd-belize-client-agreement": [
+      "sha256:1ff6995efbcaed15e2b63e82514c418d8eaf439c87095452fdc320973b3872e2"
+    ],
+    "roboforex:roboforex-ecn-mt5:roboforex-ecn-mt5-conservador:mt5:roboforex-ecn-mt5-rules-roboforex-ltd-belize-client-agreement": [
+      "sha256:1475ef8408365dfad83d04ff870b1b0f7562f3cee47507345b7d47c69138e7b2"
+    ],
+    "roboforex:roboforex-ecn-mt5:roboforex-ecn-mt5-moderado:mt5:roboforex-ecn-mt5-rules-roboforex-ltd-belize-client-agreement": [
+      "sha256:ff7f9116b036c99801a7b7122d5eada0f0ceccd90c7a33944a587646e080100e"
+    ],
+    "roboforex:roboforex-prime-mt5:roboforex-prime-mt5-arrojado:mt5:roboforex-prime-mt5-rules-roboforex-ltd-belize-client-agreement": [
+      "sha256:37fc63b59f20a6134fc5f68473940451f93e467ffceab912a01873ad03987259"
+    ],
+    "roboforex:roboforex-prime-mt5:roboforex-prime-mt5-conservador:mt5:roboforex-prime-mt5-rules-roboforex-ltd-belize-client-agreement": [
+      "sha256:8ddef0d0a16c1dc77955219d3a873b7b1cf93da95a73e83f012cf0c0a0dbd1ca"
+    ],
+    "roboforex:roboforex-prime-mt5:roboforex-prime-mt5-moderado:mt5:roboforex-prime-mt5-rules-roboforex-ltd-belize-client-agreement": [
+      "sha256:cece4dca5a96b8250c63d3e512500cca15060061c7477a6919726722e7a7dc5c"
+    ],
+    "roboforex:roboforex-pro-mt5:roboforex-pro-mt5-arrojado:mt5:roboforex-pro-mt5-rules-roboforex-ltd-belize-client-agreement": [
+      "sha256:403dd86af898c0a0d9b40446e8819e856072529eee3f6c27a0c58b750854ed9e"
+    ],
+    "roboforex:roboforex-pro-mt5:roboforex-pro-mt5-conservador:mt5:roboforex-pro-mt5-rules-roboforex-ltd-belize-client-agreement": [
+      "sha256:99e392cb5e398e1b1d5503c23d46f0dca5cf2e84ae9a779e6dd5949877e77449"
+    ],
+    "roboforex:roboforex-pro-mt5:roboforex-pro-mt5-moderado:mt5:roboforex-pro-mt5-rules-roboforex-ltd-belize-client-agreement": [
+      "sha256:3bfb219cb1a3e962f3204a821145868c8b090ecfaf946f978a2742bc26dc59ea"
+    ],
+    "roboforex:roboforex-procent-mt5:roboforex-procent-mt5-arrojado:mt5:roboforex-procent-mt5-rules-roboforex-ltd-belize-client-agreement": [
+      "sha256:4a2c7bb80569f66567d858e71355229dafef0339317c81dc6ddb6348f4708d78"
+    ],
+    "roboforex:roboforex-procent-mt5:roboforex-procent-mt5-conservador:mt5:roboforex-procent-mt5-rules-roboforex-ltd-belize-client-agreement": [
+      "sha256:41f6db99220dc4fb3d8145d8d9d654bc8dff965af221c315367750f35416463e"
+    ],
+    "roboforex:roboforex-procent-mt5:roboforex-procent-mt5-moderado:mt5:roboforex-procent-mt5-rules-roboforex-ltd-belize-client-agreement": [
+      "sha256:f3c43ba04f3d78c964563507a6e674e94670dee9964d6f0d02f64f83eb10039b"
+    ],
     "the-trading-pit:trading-pit-prime-cfd-one-step-2026:trading-pit-prime-cfd-one-step-2026-100k:ctrader:trading-pit-prime-cfd-one-step-2026-rules-cfd-prime-atual": [
       "sha256:60794bf783899185f435662240befa3d58ca07bb64956bb313a9d5d107ea9e2e",
       "sha256:bc0a614f542ad9fd67eb3243974ec7fd1928b7b43a40b7568f54fc763c96693d"

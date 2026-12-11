@@ -16,7 +16,7 @@
 //+------------------------------------------------------------------+
 #property copyright "Fortify"
 #property link      "https://fortify-delta.vercel.app"
-#property version   "1.80"
+#property version   "1.84"
 #property description "Fortify Terminal: Inteligencia Preditiva & Gestao de Risco. Regras da mesa ao vivo, leitura institucional (SMC) e execucao com risco calculado."
 
 #include <Trade\Trade.mqh>
@@ -2171,6 +2171,14 @@ string   g_mkStatus = "Lendo o histórico do ativo...";
 datetime g_mkFrom = 0;           // início do histórico estudado
 int      g_mkKeyFull[], g_mkKeyMid[], g_mkKeyLow[];
 char     g_mkBuy[], g_mkSell[];  // 1 alvo, 0 stop, -1 sem desfecho
+// Retrato de cada hora do histórico, medido no fechamento dela, para comparar com o preço de agora:
+// posição na faixa de ontem, distância da abertura do dia, faixa do dia até ali e distância da
+// média de 20 do H4 (as três últimas em ATR do H1), mais tendência e sessão.
+double   g_mkFz[], g_mkFo[], g_mkFr[], g_mkFe[];
+char     g_mkFt[], g_mkFs[];
+double   g_mkDayOpen = 0, g_mkE4Now = 0;   // abertura de hoje e média do último H4 fechado
+double   g_mkLiveBid = 0;                   // preço da última conta (refaz só quando muda)
+bool     g_mkParityLog = false;
 // Contexto que não muda dentro da hora.
 double   g_mkPdh = 0, g_mkPdl = 0, g_mkAtr = 0;
 int      g_mkTrendNow = 2;
@@ -2223,6 +2231,17 @@ int MkTrend(const bool d1Up, const bool h4Up)
 int MkKeyFull(const int tr, const int zone, const int sweep, const int ses) { return ((tr * 2 + zone) * 4 + sweep) * 3 + ses; }
 int MkKeyMid(const int tr, const int zone, const int sweep)                 { return (tr * 2 + zone) * 4 + sweep; }
 int MkKeyLow(const int tr, const int zone)                                  { return tr * 2 + zone; }
+
+// O mesmo retrato para uma hora do histórico (no fechamento) e para o preço de agora.
+void MkFeat(const double price, const double dayOpen, const double dayHi, const double dayLo,
+            const double pdh, const double pdl, const double atr, const double e4,
+            double &fz, double &fo, double &fr, double &fe)
+  {
+   fz = (price - pdl) / (pdh - pdl);
+   fo = (price - dayOpen) / atr;
+   fr = (dayHi - dayLo) / atr;
+   fe = (price - e4) / atr;
+  }
 
 // Compra entra no ask e sai no bid; venda o contrário. Stop e alvo na mesma hora contam como stop.
 char MkOutcome(const MqlRates &r[], const int k, const int n, const double entry, const int dir,
@@ -2290,6 +2309,9 @@ double   g_mkSmcP = 0.0;    // frequência histórica de alvo do setup de agora
 int      g_mkSmcN = 0;      // casos usados
 int      g_mkSmcLevel = -1; // 0 mesma tendência e zona, 1 só a direção, -1 poucos casos
 int      g_mkTrigger = 0;   // 1 gatilho de compra, -1 de venda, 0 aguardando
+int      g_mkForce = 0;     // modo demonstração: oportunidade forçada (1 compra, -1 venda)
+int      g_mkAnimShots = 0; // modo demonstração: quadros da animação já salvos
+bool     g_fastTimer = false; // timer rápido (80 ms) enquanto a oportunidade anima
 // Leitura recente (gráfico e leitura ao vivo).
 SmcZone  g_smcZones[];
 SmcEvent g_smcEvents[];
@@ -2817,9 +2839,11 @@ bool MkBuild()
      }
    g_mkSyncSince = 0;
    MqlRates h1[], h4[], d1[];
-   int n1 = CopyRates(sym, PERIOD_H1, 0, MathMin(MathMax(Bars(sym, PERIOD_H1), 1), 20000), h1);
-   int n4 = CopyRates(sym, PERIOD_H4, 0, MathMin(MathMax(Bars(sym, PERIOD_H4), 1), 6000), h4);
-   int nd = CopyRates(sym, PERIOD_D1, 0, MathMin(MathMax(Bars(sym, PERIOD_D1), 1), 1500), d1);
+   // Pede a quantidade cheia: pedir só o que o terminal já tem nunca faz o MT5 baixar o resto
+   // (ativo aberto pela primeira vez ficava parado em "Baixando o histórico").
+   int n1 = CopyRates(sym, PERIOD_H1, 0, 20000, h1);
+   int n4 = CopyRates(sym, PERIOD_H4, 0, 6000, h4);
+   int nd = CopyRates(sym, PERIOD_D1, 0, 1500, d1);
    if(n1 < 1500 || n4 < 120 || nd < 80)
      {
       g_mkStatus = "Baixando o histórico do " + sym + "...";
@@ -2843,6 +2867,19 @@ bool MkBuild()
    ArrayInitialize(g_mkKeyLow, -1);
    ArrayInitialize(g_mkBuy, -1);
    ArrayInitialize(g_mkSell, -1);
+   ArrayResize(g_mkFz, n1);
+   ArrayResize(g_mkFo, n1);
+   ArrayResize(g_mkFr, n1);
+   ArrayResize(g_mkFe, n1);
+   ArrayResize(g_mkFt, n1);
+   ArrayResize(g_mkFs, n1);
+   ArrayInitialize(g_mkFz, 0);
+   ArrayInitialize(g_mkFo, 0);
+   ArrayInitialize(g_mkFr, 0);
+   ArrayInitialize(g_mkFe, 0);
+   ArrayInitialize(g_mkFt, 0);
+   ArrayInitialize(g_mkFs, 0);
+   double dayOpen = 0;
 
    double tr[];
    ArrayResize(tr, n1);
@@ -2861,6 +2898,7 @@ bool MkBuild()
       if(dayStart != curDay)
         {
          curDay = dayStart;
+         dayOpen = h1[k].open;
          dayHi = h1[k].high;
          dayLo = h1[k].low;
         }
@@ -2889,6 +2927,10 @@ bool MkBuild()
       g_mkKeyFull[k] = MkKeyFull(trend, zone, sweep, ses);
       g_mkKeyMid[k] = MkKeyMid(trend, zone, sweep);
       g_mkKeyLow[k] = MkKeyLow(trend, zone);
+      MkFeat(h1[k].close, dayOpen, dayHi, dayLo, pdh, pdl, trSum / 14.0, e4[j4],
+             g_mkFz[k], g_mkFo[k], g_mkFr[k], g_mkFe[k]);
+      g_mkFt[k] = (char)trend;
+      g_mkFs[k] = (char)ses;
       double target = risk * InpMkRR;
       g_mkBuy[k] = MkOutcome(h1, k, n1, h1[k].close + spread, 1, risk, target, spread);
       g_mkSell[k] = MkOutcome(h1, k, n1, h1[k].close, -1, risk, target, spread);
@@ -2962,6 +3004,17 @@ bool MkBuild()
    for(int i = n1 - 15; i < n1 - 1; i++)
       s += tr[i];
    g_mkAtr = s / 14.0;
+   g_mkE4Now = e4[p4];
+   g_mkDayOpen = 0;
+   for(int i = n1 - 1; i >= 0 && h1[i].time >= today; i--)
+      g_mkDayOpen = h1[i].open;
+   g_mkLiveBid = 0;          // estudo novo: refaz a conta de agora
+   // Conferência: o retrato da última hora fechada, para comparar com o de agora no log.
+   int lk = n1 - 2;
+   if(lk >= 0 && g_mkKeyLow[lk] >= 0)
+      PrintFormat("Fortify Mercado %s: última hora fechada z=%.3f o=%.2f r=%.2f e=%.2f tendência=%d sessão=%d",
+                  sym, g_mkFz[lk], g_mkFo[lk], g_mkFr[lk], g_mkFe[lk], g_mkFt[lk], g_mkFs[lk]);
+   g_mkParityLog = true;
    return g_mkAtr > 0 && g_mkPdh > g_mkPdl;
   }
 
@@ -3051,6 +3104,74 @@ uint MkNewsColor()
    return (MkNewsMinutes() <= 15) ? P_BREACH : P_WARN;
   }
 
+// Probabilidade de agora: todas as horas do histórico entram, cada uma com peso pela
+// semelhança do retrato dela com o do preço de agora (curva normal em cada medida; tendência e
+// sessão diferentes pesam menos). Conforme o preço anda, os pesos mudam e o número acompanha.
+// Sem nenhum ruído inventado: com casos parecidos de menos, as faixas de semelhança se abrem.
+void MkKernel(const double bid, const double hi, const double lo)
+  {
+   g_mkLevel = -1;
+   g_mkP = 0.0;
+   g_mkN = 0;
+   int n = ArraySize(g_mkFz);
+   if(n == 0 || g_mkAtr <= 0 || g_mkPdh <= g_mkPdl)
+      return;
+   double dOpen = (g_mkDayOpen > 0) ? g_mkDayOpen : bid;
+   double z, o, r, e;
+   MkFeat(bid, dOpen, hi, lo, g_mkPdh, g_mkPdl, g_mkAtr, g_mkE4Now, z, o, r, e);
+   int ses = MkSessionOf(TimeGMT());
+   if(g_mkParityLog)
+     {
+      g_mkParityLog = false;
+      PrintFormat("Fortify Mercado %s: agora z=%.3f o=%.2f r=%.2f e=%.2f tendência=%d sessão=%d",
+                  g_mkSym, z, o, r, e, g_mkTrendNow, ses);
+     }
+   // Largura de cada medida (na escala dela): faixa de ontem em fração, o resto em ATR do H1.
+   double bz = 0.15, bo = 0.50, br = 1.00, be = 1.00;
+   for(int pass = 0; pass < 10; pass++)
+     {
+      double bW = 0, bW2 = 0, bWin = 0, sW = 0, sW2 = 0, sWin = 0;
+      for(int k = 0; k < n; k++)
+        {
+         if(g_mkKeyLow[k] < 0)
+            continue;
+         double a = (g_mkFz[k] - z) / bz, b = (g_mkFo[k] - o) / bo, c = (g_mkFr[k] - r) / br, d = (g_mkFe[k] - e) / be;
+         double q = a * a + b * b + c * c + d * d;
+         if(q > 25.0)                      // além disso o peso é desprezível
+            continue;
+         double w = MathExp(-0.5 * q) * ((g_mkFt[k] == g_mkTrendNow) ? 1.0 : 0.3) * ((g_mkFs[k] == ses) ? 1.0 : 0.5);
+         if(g_mkBuy[k] >= 0)
+           {
+            bW += w;
+            bW2 += w * w;
+            bWin += w * g_mkBuy[k];
+           }
+         if(g_mkSell[k] >= 0)
+           {
+            sW += w;
+            sW2 += w * w;
+            sWin += w * g_mkSell[k];
+           }
+        }
+      // Casos efetivos: quantas horas "inteiras" esses pesos valem.
+      double nb = (bW2 > 0) ? bW * bW / bW2 : 0.0, ns = (sW2 > 0) ? sW * sW / sW2 : 0.0;
+      // Ativos com pouco histórico: nas últimas faixas aceita menos casos (mín. 15) em vez de apagar o número.
+      if(MathMin(nb, ns) >= (pass < 8 ? MK_MIN_N : 15))
+        {
+         double pb = bWin / bW, ps = sWin / sW;
+         g_mkProbSide = (pb >= ps) ? 1 : -1;
+         g_mkP = MathMax(pb, ps);
+         g_mkN = (int)MathRound((g_mkProbSide > 0) ? nb : ns);
+         g_mkLevel = 0;
+         return;
+        }
+      bz *= 1.5;
+      bo *= 1.5;
+      br *= 1.5;
+      be *= 1.5;
+     }
+  }
+
 // Leitura de agora (preço, máxima e mínima do dia, sessão) e a probabilidade.
 void MkLive()
   {
@@ -3069,25 +3190,13 @@ void MkLive()
    g_mkSweep = (hi > g_mkPdh ? 1 : 0) + (lo < g_mkPdl ? 2 : 0);
    g_mkSession = MkSessionOf(TimeGMT());
 
-   // Do contexto mais completo para o mais simples, até ter casos suficientes.
-   int bw = 0, bn = 0, sw = 0, sn = 0;
-   g_mkLevel = -1;
-   for(int level = 0; level < 3; level++)
+   // Probabilidade ao vivo: refaz a cada mudança de preço (o painel redesenha a cada 250 ms).
+   if(bid != g_mkLiveBid)
      {
-      int key = (level == 0) ? MkKeyFull(g_mkTrendNow, g_mkZone, g_mkSweep, g_mkSession)
-                : (level == 1) ? MkKeyMid(g_mkTrendNow, g_mkZone, g_mkSweep) : MkKeyLow(g_mkTrendNow, g_mkZone);
-      MkCount(level, key, bw, bn, sw, sn);
-      if(MathMin(bn, sn) >= MK_MIN_N)
-        {
-         g_mkLevel = level;
-         break;
-        }
+      g_mkLiveBid = bid;
+      MkKernel(bid, hi, lo);
      }
-   double pb = (bn > 0) ? (double)bw / bn : 0.0, ps = (sn > 0) ? (double)sw / sn : 0.0;
-   g_mkProbSide = (pb >= ps) ? 1 : -1;
    g_mkSide = g_mkProbSide;
-   g_mkP = MathMax(pb, ps);
-   g_mkN = (g_mkSide > 0) ? bn : sn;
    // Gatilho: confluência SMC acontecendo agora, com histórico suficiente do mesmo setup e
    // frequência de alvo acima da referência (1 / (1 + R:R)). Nunca com notícia forte perto.
    double base = 1.0 / (1.0 + InpMkRR);
@@ -3102,6 +3211,8 @@ void MkLive()
       if(g_mkSmcLevel >= 0 && g_mkSmcP >= base + MK_EDGE && !MkNewsSoon())
          g_mkTrigger = g_smcLiveDir;
      }
+   if(InpPreview && g_mkForce != 0)
+      g_mkTrigger = g_mkForce;
    // Só o gatilho destaca um lado; sem ele, o trader escolhe sem indicação.
    g_mkSide = g_mkTrigger;
   }
@@ -3384,6 +3495,68 @@ double MkRow(const string label, const string value, const double y, const uint 
    return y + 30;
   }
 
+// Fase da animação (0 a 1) no relógio do computador. Enquanto há oportunidade o painel redesenha
+// a cada 80 ms (ver OnTimer), o que deixa o pulso e o piscar suaves.
+double MkPhase(const uint periodMs)
+  {
+   return (double)(GetTickCount() % periodMs) / (double)periodMs;
+  }
+
+// Cartão de OPORTUNIDADE: halo que respira em volta, fundo na cor do lado, selo piscando,
+// número gigante com ondas de radar saindo dele. Mesmo dado de antes: o gatilho é o de sempre
+// (confluência SMC com vantagem histórica e sem notícia forte); aqui só muda o destaque.
+double MkOppCard(double y, const double inner, const bool news, const bool smcProb)
+  {
+   int d = g_mkTrigger;
+   uint tone = (d > 0) ? P_OK : P_BREACH;
+   double pulse = 0.5 + 0.5 * MathSin(2.0 * M_PI * MkPhase(1100));   // respiração
+   bool blinkOn = (GetTickCount() % 700) < 420;                         // pisca o selo
+   double ch = news ? 236 : 204;
+   // Halo pulsando em volta do cartão.
+   for(int i = 3; i >= 1; i--)
+      RoundRect(PP - 2.5 * i, y - 2.5 * i, inner + 5.0 * i, ch + 5.0 * i, 16 + 2.5 * i,
+                Argb(tone, (int)((20 + 40 * pulse) / i)), 2.0);
+   RoundRect(PP, y, inner, ch, 16, Mix(P_BG, tone, 0.14 + 0.12 * pulse));
+   RoundRect(PP, y, inner, ch, 16, Argb(tone, (int)(150 + 105 * pulse)), 2.0);
+   // Ondas de radar saindo do número.
+   double cx = PP + inner / 2, cy = y + 104;
+   for(int w = 0; w < 2; w++)
+     {
+      double ph = MathMod(MkPhase(1600) + w * 0.5, 1.0);
+      Circle(cx, cy, 30 + ph * 58, Argb(tone, (int)(150 * (1.0 - ph))), 2.0);
+     }
+   // Selo piscando: cheio e vazado, alternando.
+   double by = y + 12, bh = 34;
+   string seal = (d > 0) ? "▲  OPORTUNIDADE DE COMPRA  ▲" : "▼  OPORTUNIDADE DE VENDA  ▼";
+   if(blinkOn)
+      RoundRect(PP + 12, by, inner - 24, bh, 10, tone);
+   else
+     {
+      RoundRect(PP + 12, by, inner - 24, bh, 10, Mix(P_BG, tone, 0.10));
+      RoundRect(PP + 12, by, inner - 24, bh, 10, tone, 2.0);
+     }
+   Text(seal, cx, by + bh / 2, 14.5, blinkOn ? P_WHITE : tone, FW_BOLD, TA_CENTER | TA_VCENTER);
+   // Número gigante: a chance de ganho do setup que acendeu o gatilho (sem ele, a ao vivo).
+   bool has = smcProb || (g_mkLevel >= 0);
+   double p = smcProb ? g_mkSmcP : g_mkP;
+   string pTxt = has ? DoubleToString(p * 100.0, 0) + "%" : "–";
+   Text(pTxt, cx, cy, 54 + 5 * pulse, P_WHITE, FW_BOLD, TA_CENTER | TA_VCENTER);
+   Text("CHANCE DE GANHO", cx, y + 148, 12.5, tone, FW_BOLD, TA_CENTER | TA_TOP);
+   string sub = smcProb ? "setup SMC · " + IntegerToString(g_mkSmcN) + " casos iguais" : IntegerToString(g_mkN) + " casos parecidos";
+   if(smcProb && g_mkLevel >= 0)
+      sub += " · ao vivo " + DoubleToString(g_mkP * 100.0, 0) + "% na " + (g_mkProbSide > 0 ? "compra" : "venda");
+   Text(FitText(sub, inner - 24, 11, FW_NORMAL), cx, y + 170, 11, P_MUTED, FW_NORMAL, TA_CENTER | TA_TOP);
+   if(news)
+     {
+      double ny = y + 198;
+      uint nc = MkNewsColor();
+      RoundRect(PP + 12, ny, inner - 24, 26, 8, Mix(P_BG, nc, 0.18));
+      string nt = "Notícia de alto impacto " + MkNewsWhen() + " · " + g_mkNewsName;
+      Text(FitText(nt, inner - 48, 12, FW_SEMIBOLD), cx, ny + 13, 12, nc, FW_SEMIBOLD, TA_CENTER | TA_VCENTER);
+     }
+   return y + ch + 14;
+  }
+
 double RenderMarket(double y)
   {
    double inner = PW - 2 * PP;
@@ -3416,20 +3589,29 @@ double RenderMarket(double y)
    uint tone = (g_mkTrigger > 0) ? P_OK : (g_mkTrigger < 0) ? P_BREACH : P_MUTED;
    bool news = MkNewsSoon();
    bool smcProb = (g_smcLiveDir != 0 && g_mkSmcLevel >= 0);
+   // Oportunidade (gatilho aceso, compra ou venda): cartão grande, animado, impossível de não ver.
+   if(g_mkTrigger != 0)
+      y = MkOppCard(y, inner, news, smcProb);
+   else
+     {
    double ch = news ? 162 : 126;
    RoundRect(PP, y, inner, ch, 14, Mix(P_BG, tone, 0.10));
    RoundRect(PP, y, inner, ch, 14, Argb(tone, 140), 1.2);
-   Text(smcProb ? "Índice de probabilidade · confluência SMC" : "Probabilidade de ganho", PP + 16, y + 14, 12.5, P_MUTED);
-   bool hasProb = smcProb || (g_mkLevel >= 0);
-   double pShow = smcProb ? g_mkSmcP : g_mkP;
-   string pTxt = hasProb ? DoubleToString(pShow * 100.0, 0) + "%" : "–";
+   // O número grande é sempre o ao vivo (acompanha o preço); a estatística do setup SMC, que só
+   // muda quando o setup muda, fica no canto do título.
+   Text("Probabilidade de ganho", PP + 16, y + 14, 12.5, P_MUTED);
+   if(smcProb)
+      Text("SMC " + (g_smcLiveDir > 0 ? "compra " : "venda ") + DoubleToString(g_mkSmcP * 100.0, 0) + "% · "
+           + IntegerToString(g_mkSmcN) + " casos", PP + inner - 16, y + 15, 11, P_MUTED, FW_SEMIBOLD, TA_RIGHT | TA_TOP);
+   bool hasProb = (g_mkLevel >= 0);
+   string pTxt = hasProb ? DoubleToString(g_mkP * 100.0, 0) + "%" : "–";
    Text(pTxt, PP + 14, y + 32, 40, P_TEXT, FW_BOLD);
    if(hasProb)
      {
       double px = PP + 14 + TextWidth(pTxt, 40, FW_BOLD) + 10;
       Text("de probabilidade estatística", px, y + 44, 12, P_TEXT, FW_SEMIBOLD);
-      string sub = smcProb ? (g_smcLiveDir > 0 ? "compra · " : "venda · ") + IntegerToString(g_mkSmcN) + " casos iguais"
-                           : (g_mkProbSide > 0 ? "na compra" : "na venda");
+      string sub = (g_mkProbSide > 0 ? "na compra · ao vivo · " : "na venda · ao vivo · ")
+                   + IntegerToString(g_mkN) + " casos parecidos";
       Text(sub, px, y + 62, 11, P_MUTED);
      }
    // Gatilho de ação.
@@ -3472,6 +3654,7 @@ double RenderMarket(double y)
       Text(FitText(nt, inner - 48, 12, FW_SEMIBOLD), PP + inner / 2, ny + 13, 12, nc, FW_SEMIBOLD, TA_CENTER | TA_VCENTER);
      }
    y += ch + 14;
+     }
 
    // Lote, stop, alvo e risco x retorno: do lado do gatilho (stop técnico) ou, sem gatilho,
    // o stop de volatilidade, que vale para os dois lados.
@@ -3541,6 +3724,9 @@ double RenderMarket(double y)
       int d = g_mkTrigger;
       uint c = (d > 0) ? P_OK : P_BREACH;
       double bh = 56;
+      double bp = 0.5 + 0.5 * MathSin(2.0 * M_PI * MkPhase(1100));
+      for(int i = 2; i >= 1; i--)
+         RoundRect(PP - 3.0 * i, y - 3.0 * i, inner + 6.0 * i, bh + 6.0 * i, 12 + 3.0 * i, Argb(c, (int)((25 + 55 * bp) / i)), 2.0);
       RoundRect(PP, y + 3, inner, bh, 12, Argb(c, 50));
       RoundRect(PP, y, inner, bh, 12, c);
       Text((d > 0) ? "COMPRAR AGORA" : "VENDER AGORA", PP + inner / 2, y + 11, 16, P_WHITE, FW_BOLD, TA_CENTER | TA_TOP);
@@ -3862,6 +4048,35 @@ double RenderContent(double y)
       Text("Tentar de novo", PP + inner / 2, y + 18, 13, P_TEXT, FW_SEMIBOLD, TA_CENTER | TA_VCENTER);
       AddHit(PP, y, inner, 36, "refresh");
       y += 36 + 16;
+     }
+
+   // Oportunidade acesa: faixa pulsando em todas as outras abas; o clique leva à aba Mercado.
+   if(g_tab != "mercado" && g_mkTrigger != 0)
+     {
+      uint oc = (g_mkTrigger > 0) ? P_OK : P_BREACH;
+      double op = 0.5 + 0.5 * MathSin(2.0 * M_PI * MkPhase(1100));
+      bool on = (GetTickCount() % 700) < 420;
+      double oh = 54;
+      for(int i = 2; i >= 1; i--)
+         RoundRect(PP - 3.0 * i, y - 3.0 * i, inner + 6.0 * i, oh + 6.0 * i, 12 + 3.0 * i, Argb(oc, (int)((25 + 55 * op) / i)), 2.0);
+      if(on)
+         RoundRect(PP, y, inner, oh, 12, oc);
+      else
+        {
+         RoundRect(PP, y, inner, oh, 12, Mix(P_BG, oc, 0.16));
+         RoundRect(PP, y, inner, oh, 12, oc, 2.0);
+        }
+      uint tc = on ? P_WHITE : oc;
+      bool sp = (g_smcLiveDir != 0 && g_mkSmcLevel >= 0);
+      double pv = sp ? g_mkSmcP : g_mkP;
+      string head = (g_mkTrigger > 0) ? "▲ OPORTUNIDADE DE COMPRA" : "▼ OPORTUNIDADE DE VENDA";
+      if(sp || g_mkLevel >= 0)
+         head += " · " + DoubleToString(pv * 100.0, 0) + "%";
+      Text(FitText(head, inner - 24, 14, FW_BOLD), PP + inner / 2, y + 18, 14, tc, FW_BOLD, TA_CENTER | TA_VCENTER);
+      Text(_Symbol + " · toque para abrir na aba Mercado", PP + inner / 2, y + 38, 11, on ? Argb(P_WHITE, 225) : P_MUTED,
+           FW_SEMIBOLD, TA_CENTER | TA_VCENTER);
+      AddHit(PP, y, inner, oh, "tab:mercado");
+      y += oh + 14;
      }
 
    // Notícia de alto impacto do ativo nos próximos 30 min: aviso em todas as abas (na Mercado
@@ -4226,6 +4441,35 @@ void PreviewDirector()
       HandleAction(actions[i]);
   }
 
+// Notificação no celular (push do MT5, no MetaQuotes ID configurado) quando uma oportunidade
+// acende. Só na virada (de nada ou do lado oposto para o lado novo); o mesmo lado não repete em
+// menos de 30 min, para o gatilho que acende e apaga em volta do limite não encher o celular.
+int      g_oppPrev = 0, g_oppPushDir = 0;
+datetime g_oppPushAt = 0;
+void OppNotify()
+  {
+   int d = g_mkTrigger;
+   if(d != 0 && d != g_oppPrev && !InpPreview && InpPush
+      && (d != g_oppPushDir || TimeLocal() - g_oppPushAt >= 1800))
+     {
+      bool sp = (g_smcLiveDir != 0 && g_mkSmcLevel >= 0);
+      double pv = sp ? g_mkSmcP : g_mkP;
+      string t = "Fortify Guard: " + string(d > 0 ? "OPORTUNIDADE DE COMPRA" : "OPORTUNIDADE DE VENDA") + " no " + _Symbol;
+      if(sp || g_mkLevel >= 0)
+         t += " · " + DoubleToString(pv * 100.0, 0) + "% de chance de ganho";
+      t += ". Abra o Windows App e veja a aba Mercado.";
+      if(SendNotification(t))
+        {
+         g_oppPushDir = d;
+         g_oppPushAt = TimeLocal();
+         Print("Fortify Guard: notificação enviada ao celular: ", t);
+        }
+      else
+         Print("Fortify Guard: notificação não enviada (erro ", GetLastError(), ")");
+     }
+   g_oppPrev = d;
+  }
+
 void OnTimer()
   {
    PreviewDirector();
@@ -4248,21 +4492,38 @@ void OnTimer()
    ComputeLive();
    if(g_error == "")
       CheckAlerts();
-   if(g_tab == "mercado" && !g_collapsed)
-      MkUpdate();
+   // A leitura de mercado roda em qualquer aba (e com o painel recolhido): a oportunidade
+   // precisa aparecer em todas as abas e chegar ao celular mesmo sem a aba Mercado aberta.
+   MkUpdate();
+   OppNotify();
    // Notícias e marcações institucionais valem em qualquer aba (cada uma só refaz quando muda).
    MkNews();
    SmcRefresh();
    SmcLiveCheck();
    SmcDraw();
    DrawPanel();
-   if(InpPreview && !g_previewShot && g_hasFeed && (g_tab != "mercado" || g_mkReady) && GetTickCount() - g_startTick > 10000)
+   // Oportunidade na tela: redesenha a cada 80 ms para o pulso ficar suave; fora dela, 250 ms.
+   bool fast = (!g_collapsed && g_mkTrigger != 0);
+   if(fast != g_fastTimer)
+     {
+      g_fastTimer = fast;
+      EventKillTimer();
+      EventSetMillisecondTimer(fast ? 80 : 250);
+     }
+   if(InpPreview && !g_previewShot && g_hasFeed && ((g_tab != "mercado" && g_mkForce == 0) || g_mkReady) && GetTickCount() - g_startTick > 10000)
      {
       g_previewShot = true;
       int w = (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS);
       int h = (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS);
       if(ChartScreenShot(0, "FortifyGuard_preview.png", w, h, ALIGN_RIGHT))
          Print("Fortify Guard: prévia salva em MQL5\\Files\\FortifyGuard_preview.png");
+     }
+   // Demonstração com oportunidade forçada: 30 quadros seguidos (topo do painel) para montar a animação.
+   else if(InpPreview && g_previewShot && g_mkForce != 0 && g_tab == "mercado" && g_mkAnimShots < 30)
+     {
+      ChartScreenShot(0, StringFormat("FortifyGuard_anim_%02d.png", g_mkAnimShots), (int)ChartGetInteger(0, CHART_WIDTH_IN_PIXELS),
+                      (int)ChartGetInteger(0, CHART_HEIGHT_IN_PIXELS), ALIGN_RIGHT);
+      g_mkAnimShots++;
      }
    // Demonstração: um segundo print com o painel rolado até o fim (quando há rolagem).
    else if(InpPreview && g_previewShot && g_previewEnd == 0 && g_scrollMax > 0)
@@ -4342,6 +4603,13 @@ void HandleAction(const string action)
       MkPlaceOrder(1);
    else if(action == "mksell")
       MkPlaceOrder(-1);
+   // Só no modo demonstração: acende uma oportunidade de mentira para mostrar o visual.
+   else if(InpPreview && StringFind(action, "mkdemo:") == 0)
+     {
+      string s = StringSubstr(action, 7);
+      g_mkForce = (s == "buy") ? 1 : (s == "sell") ? -1 : 0;
+      g_mkAnimShots = 0;
+     }
    else if(StringFind(action, "tab:") == 0)
      {
       g_tab = StringSubstr(action, 4);

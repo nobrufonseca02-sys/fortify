@@ -13,7 +13,7 @@ import { the5ersPrograms } from './prop-firms/the5ers';
 import { topstepPrograms } from './prop-firms/topstep';
 import { tradingPitPrograms } from './prop-firms/tradingPit';
 import { fxifyPrograms } from './prop-firms/fxify';
-import { genericBrokerPrograms, infinoxBrokerPrograms } from './prop-firms/brokers';
+import { genericBrokerPrograms, infinoxBrokerPrograms, roboforexBrokerPrograms } from './prop-firms/brokers';
 import { normalizeAccountLevelPrograms } from './prop-firms/accountLevelRules';
 import { verifiedProgramRules } from './prop-firms/verifiedRules';
 
@@ -34,6 +34,7 @@ export type PropFirmName =
   | 'Alpha Capital Group'
   // Corretoras (varejo): sem mesa, o Fortify acompanha limites pessoais.
   | 'Infinox'
+  | 'RoboForex'
   | 'Outra corretora MT5';
 /** 'Corretora': conta real de varejo, sem meta nem saque travado. */
 export type ProgramType = '1-Step' | '2-Step' | '3-Step' | 'Instant' | 'EOD' | 'Intraday' | 'Funded/PA' | 'Corretora';
@@ -560,6 +561,7 @@ const sourcePropFirmRulePrograms: PropFirmRuleProgram[] = [
   ...brightFundedPrograms,
   ...alphaCapitalGroupPrograms,
   ...infinoxBrokerPrograms,
+  ...roboforexBrokerPrograms,
   ...genericBrokerPrograms,
 ];
 
@@ -604,7 +606,7 @@ export const propFirmFilterOptions = {
     'Alpha Capital Group',
   ] satisfies PropFirmName[],
   // Corretoras ficam fora de "firms": o site conta "N mesas proprietárias" com aquela lista.
-  brokers: ['Infinox', 'Outra corretora MT5'] satisfies PropFirmName[],
+  brokers: ['Infinox', 'RoboForex', 'Outra corretora MT5'] satisfies PropFirmName[],
   programTypes: ['1-Step', '2-Step', '3-Step', 'Instant', 'EOD', 'Intraday', 'Funded/PA', 'Corretora'] satisfies ProgramType[],
   markets: ['MT4/MT5', 'Futures', 'CFD/Forex'] satisfies MarketType[],
   drawdownTypes: ['Static', 'Daily', 'Trailing', 'EOD', 'Intraday'] satisfies DrawdownType[],

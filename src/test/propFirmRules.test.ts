@@ -85,8 +85,8 @@ describe('prop firm rules dataset', () => {
     expect(new Set(sprint3Programs.map((program) => program.firm))).toEqual(new Set(sprint3Firms));
     // 4 programas da E8 saíram de venda (conferência de 12/11/2026).
     expect(sprint3Programs).toHaveLength(22);
-    // 48 programas de mesa + 2 perfis de corretora (Infinox e "Outra corretora MT5").
-    expect(propFirmRulePrograms).toHaveLength(50);
+    // 48 programas de mesa + 6 perfis de corretora (Infinox, 4 contas RoboForex e "Outra corretora MT5").
+    expect(propFirmRulePrograms).toHaveLength(54);
     expect(new Set(propFirmRulePrograms.map((program) => program.id)).size).toBe(propFirmRulePrograms.length);
 
     for (const program of sprint3Programs) {
@@ -148,9 +148,9 @@ describe('prop firm rules dataset', () => {
     );
     const accountRules = activePrograms.flatMap((program) => program.accountLevelRules);
 
-    expect(activePrograms).toHaveLength(50);
+    expect(activePrograms).toHaveLength(54);
     // 239 tamanhos de mesa + 3 níveis de proteção em cada corretora.
-    expect(accountRules).toHaveLength(245);
+    expect(accountRules).toHaveLength(257);
     expect(new Set(accountRules.map((account) => account.id)).size).toBe(accountRules.length);
 
     for (const program of activePrograms) {

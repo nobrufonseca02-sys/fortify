@@ -132,6 +132,143 @@ export const infinoxBrokerPrograms: PropFirmRuleProgram[] = [
   },
 ];
 
+
+// ---- ROBOFOREX (varejo) ----
+// Dados lidos nas páginas oficiais em 11/12/2026. Stop-out e margin call de cada conta
+// ficam na tabela de tipos de conta do site (o Client Agreement 12.1 remete a ela): o
+// Fortify NÃO copia esses números, manda o trader consultar a tabela da corretora.
+
+const rfAccountsUrl = 'https://roboforex.com/es/forex-trading/trading/trading-accounts/';
+const rfDocumentsUrl = 'https://roboforex.com/es/about/company/documents/';
+const rfAgreementUrl = 'https://my.roboforex.com/files/document/client_agreement_bz_en.pdf';
+const rfRiskUrl = 'https://roboforex.com/es/about/client/risk-warning/';
+const rfNegativeUrl = 'https://roboforex.com/es/clients/services/negative-balance-protection/';
+const rfRegulationUrl = 'https://roboforex.com/es/about/company/regulation/';
+
+const roboforexSources: OfficialRuleSource[] = [
+  { label: 'RoboForex Ltd (Belize) · Client Agreement', url: rfAgreementUrl, kind: 'official_terms', precedence: 1, lastAccessedAt: reviewedAt },
+  { label: 'RoboForex · Tabela de tipos de conta (stop-out, margem, spread)', url: rfAccountsUrl, kind: 'official_website', precedence: 2, lastAccessedAt: reviewedAt },
+  { label: 'RoboForex · Documentos legais', url: rfDocumentsUrl, kind: 'official_terms', precedence: 3, lastAccessedAt: reviewedAt },
+  { label: 'RoboForex · Aviso de riscos (países não atendidos)', url: rfRiskUrl, kind: 'official_regulation', precedence: 4, lastAccessedAt: reviewedAt },
+  { label: 'RoboForex · Proteção de saldo negativo', url: rfNegativeUrl, kind: 'official_website', precedence: 5, lastAccessedAt: reviewedAt },
+  { label: 'RoboForex · Regulação (FSC Belize)', url: rfRegulationUrl, kind: 'official_regulation', precedence: 6, lastAccessedAt: reviewedAt },
+];
+
+const rfBrazilWarning =
+  'ATENÇÃO: o aviso de risco da RoboForex diz que a RoboForex Ltd não atende clientes do Brasil (nem EUA, Canadá, Japão e outros). Confirme com a corretora se ela aceita a sua conta antes de abrir.';
+const rfTableNote =
+  'Stop-out e chamada de margem variam por tipo de conta: consulte a tabela de tipos de conta da RoboForex (o contrato, cláusula 12.1, remete a ela). O Fortify não mostra esses níveis.';
+
+function roboforexProgram(model: {
+  slug: string;
+  name: string;
+  leverage: string;
+  spread: string;
+  extra: string[];
+}): PropFirmRuleProgram {
+  return {
+    id: `roboforex-${model.slug}-mt5`,
+    firm: 'RoboForex',
+    firmSlug: 'roboforex',
+    programName: `Conta ${model.name}`,
+    programType: 'Corretora',
+    market: 'CFD/Forex',
+    platforms: ['MT5'],
+    accountSizes: [...BROKER_PROTECTION_LEVELS],
+    accountSizeRows: protectionRows(),
+    profitTarget: 'Não aplicável: conta de corretora não tem meta',
+    dailyLoss: 'Limite pessoal do Fortify: 2%, 3% ou 5% do saldo inicial por dia, conforme o nível escolhido',
+    maxLoss: 'Limite pessoal do Fortify: 6%, 10% ou 15% abaixo do saldo inicial, conforme o nível escolhido',
+    drawdownType: 'Static',
+    trailingDescription:
+      'Limite pessoal medido a partir do saldo da conta quando o EA conecta. Não é regra da RoboForex: a corretora encerra posições só pelo stop-out de margem.',
+    minTradingDays: 'Sem mínimo de dias de operação',
+    consistencyRule: 'Sem regra de consistência',
+    newsRule:
+      'Operar em notícia é permitido, mas a RoboForex pode abrir um "período de restrição de alavancagem" em notícia importante e limitar a alavancagem efetiva a 1:200 (Client Agreement 6.11). Em notícia o stop pode escorregar.',
+    weekendRule:
+      'Na última hora antes do fim de semana ou de feriado a RoboForex pode reduzir a alavancagem da conta (Client Agreement 6.12) e, antes de pausas programadas, limitar a 1:100 (6.11).',
+    payout: 'Não aplicável: o saldo é seu e o saque é feito na área de membros da corretora',
+    leverage: `${model.leverage} (card oficial da conta). A corretora pode restringir em notícia e antes do fim de semana.`,
+    riskLevel: 'Alto',
+    mainRisk:
+      'Alavancagem muito alta e stop-out próprio de cada conta: em mercado rápido a perda pode passar do limite que você escolheu. A própria corretora cita que 75,85% das contas de varejo perdem dinheiro com CFD.',
+    bestFor: 'Trader com conta real na RoboForex que quer limites de perda e leitura de mercado no MT5.',
+    officialSourceUrl: rfAccountsUrl,
+    officialDocumentUrl: rfAgreementUrl,
+    officialDocumentEmbeddable: false,
+    sourceLabel: 'RoboForex Ltd · Client Agreement e tabela de contas',
+    lastReviewedAt: reviewedAt,
+    confidence: 'medium',
+    completeness: 'partial',
+    dataCompleteness: 'partial',
+    evidenceStatus: 'verified',
+    officialSources: roboforexSources,
+    conflicts: [],
+    monitorability: {
+      automatic_mt5: [
+        'Limite pessoal de perda diária',
+        'Limite pessoal de perda total',
+        'Lote calculado pelo risco',
+        'Leitura SMC e probabilidade de ganho',
+      ],
+      manual_check: [
+        'Stop-out e chamada de margem: consulte a tabela de tipos de conta da RoboForex',
+        'Restrição de alavancagem em notícia e antes do fim de semana',
+      ],
+      not_supported_yet: ['Nível de margem ao vivo no painel'],
+    },
+    prohibitedPractices: ['Confira as práticas proibidas no Client Agreement da RoboForex.'],
+    notes: [protectionNote, rfBrazilWarning, rfTableNote, ...model.extra],
+    tradingObjectives: ['Sem meta: o Fortify acompanha os limites pessoais de perda que você escolher.'],
+    riskRules: [
+      'Stop-out: com o nível de margem no valor da tabela da sua conta, a RoboForex pode fechar posições; no MT5 fecha a de maior perda (Client Agreement 12.1 e 12.3).',
+      'Proteção de saldo negativo: é um programa promocional da RoboForex Ltd que zera o saldo negativo, e a empresa pode negar o acesso sem dar motivo.',
+    ],
+    attentionRules: [
+      'Os limites de perda são seus, não da corretora.',
+      'Consulte a tabela de tipos de conta da corretora para stop-out, depósito mínimo e comissão.',
+      rfBrazilWarning,
+    ],
+    operationalNotes: [
+      `Spread flutuante ${model.spread} (card oficial).`,
+      'R StocksTrader existe só na plataforma própria da RoboForex e não é MT5: o Fortify Guard não cobre.',
+    ],
+    criticalRules: ['Limite pessoal diário', 'Limite pessoal total', 'Stop-out: consulte a tabela da corretora'],
+  };
+}
+
+export const roboforexBrokerPrograms: PropFirmRuleProgram[] = [
+  roboforexProgram({
+    slug: 'pro',
+    name: 'Pro',
+    leverage: 'Alavancagem até 1:2000',
+    spread: 'desde 1,3 pip',
+    extra: ['Conta Pro: MT4 e MT5.'],
+  }),
+  roboforexProgram({
+    slug: 'procent',
+    name: 'ProCent',
+    leverage: 'Alavancagem até 1:2000',
+    spread: 'desde 1,3 pip',
+    extra: ['Conta ProCent (em centavos): a RoboForex a indica para testar estratégias e robôs. O saldo aparece em centavos no terminal.'],
+  }),
+  roboforexProgram({
+    slug: 'prime',
+    name: 'Prime',
+    leverage: 'Alavancagem até 1:300',
+    spread: 'desde 0 pip',
+    extra: ['Conta Prime: MT4 e MT5.'],
+  }),
+  roboforexProgram({
+    slug: 'ecn',
+    name: 'ECN',
+    leverage: 'Alavancagem até 1:500',
+    spread: 'desde 0 pip',
+    extra: ['Conta ECN: MT4 e MT5.'],
+  }),
+];
+
 // ---- Qualquer outra corretora MT5 ----
 
 const mt5MarginUrl = 'https://www.metatrader5.com/en/terminal/help/trading_advanced/margin_forex';

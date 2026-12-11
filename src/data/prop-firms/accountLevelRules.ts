@@ -120,6 +120,12 @@ const firmOperationalRules: Record<
     copyTradingRule: 'Cópia de operações pelos serviços oficiais da Infinox (Trade Copying, PAMM), conforme os termos de cada um.',
     kycRule: 'KYC da corretora exigido para abrir a conta e sacar.',
   },
+  RoboForex: {
+    eaRule:
+      'O Client Agreement lido não proíbe robôs em geral e a RoboForex indica a conta ProCent para testar robôs. Confira o contrato vigente.',
+    copyTradingRule: 'Cópia de operações pelo Copy Trading oficial da RoboForex, conforme os termos dele.',
+    kycRule: 'KYC da corretora exigido para abrir a conta e sacar.',
+  },
   'Outra corretora MT5': {
     eaRule: 'Confira no contrato da sua corretora se robôs são permitidos.',
     copyTradingRule: 'Confira no contrato da sua corretora.',
@@ -365,6 +371,19 @@ function brokerVersions(program: PropFirmRuleProgram): RuleVersion[] {
         effectiveFrom: '2025-03-10',
         condition: 'Contas abertas com a Infinox Limited, regulada pela FSC de Maurício.',
         notes: ['Mesmas regras de margem do contrato Global; sem proibição geral de robô.'],
+      },
+    ];
+  }
+  if (program.firm === 'RoboForex') {
+    return [
+      {
+        label: 'RoboForex Ltd (Belize) · Client Agreement',
+        effectiveFrom: '2026-12-11',
+        condition: 'Contas abertas com a RoboForex Ltd, regulada pela FSC de Belize (versão consultada em 11/12/2026; o documento não traz data).',
+        notes: [
+          'Stop-out e chamada de margem: consulte a tabela de tipos de conta da RoboForex.',
+          'A RoboForex diz que não atende clientes do Brasil: confirme com a corretora antes de abrir a conta.',
+        ],
       },
     ];
   }
