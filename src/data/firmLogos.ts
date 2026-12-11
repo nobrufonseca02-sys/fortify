@@ -13,6 +13,8 @@ import logoThe5ers from '@/assets/brands/the5ers.png';
 import logoAsapFundingProp from '@/assets/brands/asap-funding-prop.svg';
 import logoFundingPips from '@/assets/brands/fundingpips.jpg';
 import logoNpFuture from '@/assets/brands/np-future.png';
+import logoInfinox from '@/assets/brands/infinox.svg';
+import logoRoboForex from '@/assets/brands/roboforex.svg';
 
 // Real, first-party firm logos we were able to source (official press kit / brand-assets page
 // or the firm's own site header). Firms without an entry here fall back to the generic icon —
@@ -38,6 +40,10 @@ export const firmLogos: Partial<Record<PropFirmName, string>> = {
   // Favicon — NP Future's site header is text-only (no logo image anywhere on the page), this
   // 300x300 brand mark is the best first-party asset available, see task report.
   'NP Future': logoNpFuture,
+  // Corretoras (logotipo oficial dos sites): Infinox em branco (versão para fundo escuro) e
+  // RoboForex recolorida de azul para branco, pelo mesmo motivo (azul escuro some no fundo preto).
+  Infinox: logoInfinox,
+  RoboForex: logoRoboForex,
 };
 
 // Mesas que continuam na Biblioteca do app, mas não aparecem em nenhum
