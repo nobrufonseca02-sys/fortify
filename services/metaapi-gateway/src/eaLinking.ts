@@ -82,9 +82,51 @@ export function pickPendingAccount(candidates: PendingCandidate[], terminal: Ter
 export type SlotAccount = { id: string; status?: string | null; ea_status?: string | null };
 
 /**
+ * Status que significam "conta excluída pelo trader": não ocupa vaga e o EA não
+ * a reconhece mais. A exclusão grava 'inactive'; 'archived' é o nome antigo.
+ */
+export const REMOVED_ACCOUNT_STATUSES = ['archived', 'inactive'] as const;
+
+/** Lista no formato do filtro `not('status', 'in', ...)` do Supabase. */
+export const REMOVED_STATUS_FILTER = `(${REMOVED_ACCOUNT_STATUSES.join(',')})`;
+
+export function isRemovedAccount(status: string | null | undefined) {
+  return (REMOVED_ACCOUNT_STATUSES as readonly string[]).includes(String(status ?? '').toLowerCase());
+}
+
+/**
+ * Entre as contas com o mesmo login MT5 (mais nova primeiro): a ativa vale; se
+ * só houver excluídas, o login não pode pegar sozinho uma conta que aguarda o EA.
+ */
+export function pickByLogin<T extends { status?: string | null }>(
+  rows: T[],
+): { kind: 'active'; account: T } | { kind: 'removed' } | { kind: 'unknown' } {
+  const active = rows.find((row) => !isRemovedAccount(row.status));
+  if (active) return { kind: 'active', account: active };
+  return rows.length > 0 ? { kind: 'removed' } : { kind: 'unknown' };
+}
+
+export type LinkedAccount = SlotAccount & { ea_linked_at?: string | null };
+
+/**
+ * A conta ligada está dentro das vagas do plano? Valem as `limit` primeiras
+ * ligadas (por data de ligação e id), para que o excedente seja sempre o mesmo.
+ */
+export function isWithinPlanCapacity(accounts: LinkedAccount[], accountId: string, limit: number) {
+  const ranked = accounts
+    .filter((account) => account.ea_status === 'linked' && !isRemovedAccount(account.status))
+    .sort(
+      (a, b) =>
+        (Date.parse(a.ea_linked_at ?? '') || 0) - (Date.parse(b.ea_linked_at ?? '') || 0) || a.id.localeCompare(b.id),
+    );
+  const position = ranked.findIndex((account) => account.id === accountId);
+  return position >= 0 && position < limit;
+}
+
+/**
  * Quantas contas ocupam vaga no plano.
  *
- * Ocupa vaga: conta não arquivada ligada ao EA, ou com conexão ativa (MetaApi
+ * Ocupa vaga: conta não excluída ligada ao EA, ou com conexão ativa (MetaApi
  * antiga). Com `includePending`, as que aguardam o EA também contam: é assim na
  * Biblioteca, para o trader não criar mais contas do que pode monitorar. Na
  * conexão do EA elas não contam, senão uma conta a mais criada por engano
@@ -99,7 +141,7 @@ export function countAccountSlots(
   let count = 0;
   for (const account of accounts) {
     if (account.id === options.excludeId) continue;
-    if (String(account.status ?? '').toLowerCase() === 'archived') continue;
+    if (isRemovedAccount(account.status)) continue;
     const linked = account.ea_status === 'linked' || connected.has(account.id);
     const pending = account.ea_status === 'pending';
     if (linked || (options.includePending && pending)) count++;
@@ -109,7 +151,11 @@ export function countAccountSlots(
 
 export function accountLimitMessage(limit: number) {
   const contas = limit === 1 ? '1 conta' : `${limit} contas`;
-  return `Seu plano permite ${contas}, e todas já estão em uso. Faça upgrade ou arquive uma conta no Fortify para monitorar esta.`;
+  return `Seu plano permite ${contas}, e todas já estão em uso. Faça upgrade ou exclua uma conta no Fortify para monitorar esta.`;
+}
+
+export function removedAccountMessage(login: string) {
+  return `A conta MT5 ${login} foi excluída do Fortify. Para monitorar de novo, crie a conta na Biblioteca e informe o login ${login} nela.`;
 }
 
 export function ambiguousAccountMessage(login: string) {

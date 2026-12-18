@@ -14,7 +14,7 @@ import {
   type RuleBindingDraft,
 } from '@/lib/ruleBinding';
 import type { AccountStage } from '@/lib/ruleEngine/guardRules';
-import { countAccountSlots, type SlotAccount } from '@/lib/eaLinking';
+import { countAccountSlots, REMOVED_STATUS_FILTER, type SlotAccount } from '@/lib/eaLinking';
 
 /** Tamanhos de conta do modelo que rodam no MT5 (o EA só existe no MT5). */
 export function guardAccountSizes(program: PropFirmRuleProgram): RuleAccountSize[] {
@@ -67,7 +67,7 @@ export async function fetchUsedAccountSlots(userId: string): Promise<number> {
 export function planFullMessage(limit: number) {
   if (limit <= 0) return 'Assine um plano para monitorar contas pelo Fortify Guard.';
   const contas = limit === 1 ? '1 conta' : `${limit} contas`;
-  return `Seu plano permite ${contas}, e todas já estão em uso. Faça upgrade ou arquive uma conta para criar outra.`;
+  return `Seu plano permite ${contas}, e todas já estão em uso. Faça upgrade ou exclua uma conta para criar outra.`;
 }
 
 /** Login MT5 que o trader digita para dizer ao EA qual conta é qual. */
@@ -85,7 +85,7 @@ export async function setPendingAccountLogin(input: { userId: string; tradingAcc
     .select('id, nickname')
     .eq('user_id', input.userId)
     .eq('mt5_login', login)
-    .neq('status', 'archived')
+    .not('status', 'in', REMOVED_STATUS_FILTER)
     .neq('id', input.tradingAccountId)
     .limit(1)
     .maybeSingle() as any);

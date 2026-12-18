@@ -51,6 +51,11 @@ import {
   accountLimitMessage,
   ambiguousAccountMessage,
   countAccountSlots,
+  isWithinPlanCapacity,
+  pickByLogin,
+  removedAccountMessage,
+  REMOVED_STATUS_FILTER,
+  type LinkedAccount,
   pickPendingAccount,
   type PendingCandidate,
   type SlotAccount,
@@ -6245,6 +6250,7 @@ type EaAccountResolution =
   | { kind: 'account'; account: JsonRecord }
   | { kind: 'none' }
   | { kind: 'ambiguous' }
+  | { kind: 'removed' }
   | { kind: 'limit'; limit: number };
 
 /** Ligar mais esta conta ao EA cabe no plano? Conta as outras já monitoradas. */
@@ -6270,26 +6276,44 @@ async function eaLinkFitsPlan(userId: string, accountId: string) {
   return { fits: used < entitlement.accountLimit, limit: entitlement.accountLimit };
 }
 
+/** Confere, já com a conta ligada, se ela está entre as vagas do plano. */
+async function eaLinkedWithinPlan(userId: string, accountId: string) {
+  const entitlement = await getUserEntitlement(userId);
+  const { data, error } = await (supabase
+    .from('trading_accounts' as any)
+    .select('id, status, ea_status, ea_linked_at')
+    .eq('user_id', userId)
+    .eq('ea_status', 'linked') as any);
+  if (error) throw error;
+  return {
+    fits: isWithinPlanCapacity((data ?? []) as LinkedAccount[], accountId, entitlement.accountLimit),
+    limit: entitlement.accountLimit,
+  };
+}
+
 async function resolveEaAccount(
   userId: string,
   login: string,
   terminal: { server: string; broker: string; balance: number },
 ): Promise<EaAccountResolution> {
   const columns = 'id, user_id, nickname, mt5_login, start_balance, highest_equity, phase, ea_status, ea_linked_at, ea_tracking_started_at';
-  const { data: linked } = await (supabase
+  const { data: loginRows, error: loginError } = await (supabase
     .from('trading_accounts' as any)
-    .select(columns)
+    .select(`${columns}, status`)
     .eq('user_id', userId)
     .eq('mt5_login', login)
-    .neq('status', 'archived')
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle() as any);
+    .order('created_at', { ascending: false }) as any);
+  if (loginError) throw loginError;
+  const byLogin = pickByLogin((loginRows ?? []) as JsonRecord[]);
+  if (byLogin.kind === 'removed') return { kind: 'removed' };
+  const linked = byLogin.kind === 'active' ? byLogin.account : null;
   // Conta de corretora nasce sem saldo inicial (o nível de proteção não tem valor):
   // o primeiro saldo que o terminal informa vira a base dos limites em %.
   const missingStart = (row: JsonRecord | null | undefined) => !(Number(row?.start_balance) > 0) && terminal.balance > 0;
   if (linked) {
     if (linked.ea_status === 'linked' && linked.ea_tracking_started_at) {
+      const capacity = await eaLinkedWithinPlan(userId, linked.id);
+      if (!capacity.fits) return { kind: 'limit', limit: capacity.limit };
       if (!missingStart(linked)) return { kind: 'account', account: linked };
       await (supabase.from('trading_accounts' as any).update({ start_balance: terminal.balance }).eq('id', linked.id) as any);
       return { kind: 'account', account: { ...linked, start_balance: terminal.balance } };
@@ -6307,6 +6331,12 @@ async function resolveEaAccount(
     if (terminal.server) patch.mt5_server = terminal.server;
     if (missingStart(linked)) patch.start_balance = terminal.balance;
     await (supabase.from('trading_accounts' as any).update(patch).eq('id', linked.id) as any);
+    // Dois terminais ao mesmo tempo: confere de novo depois de ligar e desfaz o excedente.
+    const capacity = await eaLinkedWithinPlan(userId, linked.id);
+    if (!capacity.fits) {
+      await (supabase.from('trading_accounts' as any).update({ ea_status: 'pending', ea_linked_at: null }).eq('id', linked.id) as any);
+      return { kind: 'limit', limit: capacity.limit };
+    }
     fastify.log.info({ event: 'ea_account_linked', tradingAccountId: maskForLog(linked.id), by: 'login' });
     return { kind: 'account', account: { ...linked, ...patch } };
   }
@@ -6316,7 +6346,7 @@ async function resolveEaAccount(
     .select(`${columns}, prop_firm, created_at`)
     .eq('user_id', userId)
     .eq('ea_status', 'pending')
-    .neq('status', 'archived')
+    .not('status', 'in', REMOVED_STATUS_FILTER)
     .order('created_at', { ascending: true }) as any);
   const pending = (pendingRows ?? []) as JsonRecord[];
   const pick = pickPendingAccount(pending as PendingCandidate[], terminal);
@@ -6350,6 +6380,14 @@ async function resolveEaAccount(
     .select(columns)
     .maybeSingle() as any);
   if (!claimed) return { kind: 'none' };
+  const capacity = await eaLinkedWithinPlan(userId, pick.id);
+  if (!capacity.fits) {
+    await (supabase
+      .from('trading_accounts' as any)
+      .update({ ea_status: 'pending', mt5_login: '', ea_linked_at: null, ea_tracking_started_at: null })
+      .eq('id', pick.id) as any);
+    return { kind: 'limit', limit: capacity.limit };
+  }
   fastify.log.info({ event: 'ea_account_linked', tradingAccountId: maskForLog(pick.id), by: 'match' });
   return { kind: 'account', account: claimed };
 }
@@ -6521,6 +6559,7 @@ fastify.post('/ea/feed', async (request, reply) => {
 
     const resolution = await resolveEaAccount(tokenRow.user_id, login, { server, broker, balance });
     if (resolution.kind === 'limit') return fail('account_limit', accountLimitMessage(resolution.limit));
+    if (resolution.kind === 'removed') return fail('no_account', removedAccountMessage(login));
     if (resolution.kind === 'ambiguous') return fail('choose_account', ambiguousAccountMessage(login));
     if (resolution.kind === 'none') {
       return fail(

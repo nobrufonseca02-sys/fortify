@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react';
+import { isRemovedAccount } from '@/lib/eaLinking';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
@@ -120,7 +121,14 @@ export function useAccountsStore() {
 
       if (error) throw error;
 
-      return dedupeTradingAccounts((data || []).map(mapSupabaseToTradingAccount));
+      // Excluídas saem antes da deduplicação, senão podem esconder a substituta de mesmo nome.
+      const rows = ((data || []) as any[]).filter((row) => !isRemovedAccount(row.status));
+      // Conta do Fortify Guard ocupa vaga: aparece sempre, para poder ser excluída.
+      const guard = rows.filter((row) => row.ea_status).map(mapSupabaseToTradingAccount);
+      const others = rows.filter((row) => !row.ea_status).map(mapSupabaseToTradingAccount);
+      return [...guard, ...dedupeTradingAccounts(others)].sort(
+        (a, b) => (Date.parse(b.createdAt) || 0) - (Date.parse(a.createdAt) || 0),
+      );
     },
     enabled: !!session?.user?.id,
   });
@@ -168,31 +176,32 @@ export function useAccountsStore() {
 
   const removeAccount = useCallback(async (id: string, reason?: string) => {
     const account = activeAccounts.find(a => a.id === id);
-    if (account) {
-      deletedAccounts = [...deletedAccounts, {
-        account,
-        deletedAt: new Date().toISOString(),
-        reason,
-      }];
-      emitDeletedChange();
+    const userId = session?.user?.id;
+    if (!account || !userId) throw new Error('Conta não encontrada.');
 
-      if (session?.user?.id) {
-        await supabase
-          .from('mt5_connections')
-          .update({ connection_status: 'disconnected', sync_status: 'removed', sync_error: null })
-          .eq('trading_account_id', id)
-          .eq('user_id', session.user.id);
+    // Exclusão lógica: o histórico fica. A conta vem primeiro, é ela que ocupa a vaga.
+    // O .select confirma que a linha é do usuário (o RLS não devolve erro, só zero linhas).
+    const { data, error } = await (supabase
+      .from('trading_accounts' as any)
+      .update({ status: 'inactive', ea_status: null, mt5_connection_status: 'disconnected', mt5_sync_error: null })
+      .eq('id', id)
+      .eq('user_id', userId)
+      .select('id') as any);
+    if (error) throw new Error(error.message);
+    if (!data?.length) throw new Error('Não foi possível excluir esta conta.');
 
-        await supabase
-          .from('trading_accounts')
-          .update({ status: 'inactive', mt5_connection_status: 'disconnected', mt5_sync_error: null })
-          .eq('id', id)
-          .eq('user_id', session.user.id);
+    const { error: connectionError } = await supabase
+      .from('mt5_connections')
+      .update({ connection_status: 'disconnected', sync_status: 'removed', sync_error: null })
+      .eq('trading_account_id', id)
+      .eq('user_id', userId);
 
-        queryClient.invalidateQueries({ queryKey: ['trading_accounts'] });
-        queryClient.invalidateQueries({ queryKey: ['mt5_connections'] });
-      }
-    }
+    deletedAccounts = [...deletedAccounts, { account, deletedAt: new Date().toISOString(), reason }];
+    emitDeletedChange();
+    queryClient.invalidateQueries({ queryKey: ['trading_accounts'] });
+    queryClient.invalidateQueries({ queryKey: ['mt5_connections'] });
+    queryClient.invalidateQueries({ queryKey: ['fortify_subscription_plan'] });
+    if (connectionError) throw new Error(connectionError.message);
   }, [activeAccounts, queryClient, session?.user?.id]);
 
   const restoreAccount = useCallback(async (id: string) => {

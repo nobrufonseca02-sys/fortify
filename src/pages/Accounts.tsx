@@ -691,7 +691,7 @@ const Accounts = () => {
                       <AlertDialogTrigger asChild>
                         <button
                           onClick={(e) => e.stopPropagation()}
-                          className="shrink-0 -m-1 p-1.5 text-muted-foreground hover:text-destructive transition-colors opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
+                          className="shrink-0 -m-1 p-1.5 text-muted-foreground hover:text-destructive transition-colors md:opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
                           aria-label={`Excluir conta ${account.nickname}`}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -701,7 +701,7 @@ const Accounts = () => {
                         <AlertDialogHeader>
                           <AlertDialogTitle>Excluir conta?</AlertDialogTitle>
                           <AlertDialogDescription>
-                            A conta "{account.nickname}" será movida para o histórico. Você poderá restaurá-la depois.
+                            Tem certeza de que deseja excluir esta conta? Ela deixará de estar vinculada ao FORTIFY GUARD e a vaga será liberada para cadastrar outra conta.
                           </AlertDialogDescription>
                         </AlertDialogHeader>
                         <AlertDialogFooter>
@@ -709,12 +709,14 @@ const Accounts = () => {
                           <AlertDialogAction
                             onClick={(e) => {
                               e.stopPropagation();
-                              removeAccount(account.id);
-                              toast({ title: 'Conta excluída', description: `"${account.nickname}" foi movida para o histórico.` });
+                              removeAccount(account.id).then(
+                                () => toast({ title: 'Conta excluída', description: `"${account.nickname}" foi excluída e a vaga foi liberada.` }),
+                                (error: Error) => toast({ title: 'Não foi possível excluir', description: error.message, variant: 'destructive' }),
+                              );
                             }}
                             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
                           >
-                            Excluir
+                            Excluir conta
                           </AlertDialogAction>
                         </AlertDialogFooter>
                       </AlertDialogContent>
